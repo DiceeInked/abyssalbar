@@ -210,6 +210,21 @@ canvas:active{cursor:grabbing}
     return { index: best, distance: bestDistance };
   }
 
+  function nearestTarget(x, y) {
+    let best = 0;
+    let bestDistance = Infinity;
+    nodes.forEach((node, index) => {
+      const pointX = width / 2 + (node.x - cameraTarget.x) * zoomTarget;
+      const pointY = height / 2 + (node.y - cameraTarget.y) * zoomTarget;
+      const distance = Math.hypot(pointX - x, pointY - y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = index;
+      }
+    });
+    return { index: best, distance: bestDistance };
+  }
+
   function select(index) {
     if (!nodes[index]) return;
     selected = index;
@@ -361,7 +376,7 @@ canvas:active{cursor:grabbing}
     }
 
     if (finishedGesture.type === "pan" || finishedGesture.type === "pinch") {
-      focusNode(nearest(width / 2, height / 2).index);
+      focusNode(nearestTarget(width / 2, height / 2).index);
     }
   }
 
