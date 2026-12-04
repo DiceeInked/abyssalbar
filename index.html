@@ -2,25 +2,34 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>Abyssal Bar</title>
 <style>
-*{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff;font-family:Arial,Helvetica,sans-serif}
-body{background:linear-gradient(180deg,#fff 0%,#f8f8f8 34%,#ededed 100%);touch-action:none}
-canvas{display:block;width:100%;height:100%;touch-action:none}
-#name{position:fixed;top:18px;left:50%;transform:translateX(-50%);min-width:120px;max-width:calc(100vw - 36px);padding:10px 17px;background:#000;color:#fff;text-align:center;font-size:12px;letter-spacing:.13em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:2}
-#message{position:fixed;inset:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .45s ease;z-index:5}
-#message pre{font:600 clamp(15px,3.5vw,25px)/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;padding:24px}
-#message.show{opacity:1}
-#status{position:fixed;bottom:14px;left:0;right:0;text-align:center;color:#777;font-size:10px;letter-spacing:.12em;pointer-events:none}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{font-family:Arial,Helvetica,sans-serif;background:linear-gradient(180deg,#fff 0%,#f8f8f8 42%,#e9e9e9 100%);touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#name{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);min-width:130px;max-width:calc(100vw - 112px);padding:11px 17px;background:#000;color:#fff;text-align:center;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:2}
+#status{position:fixed;bottom:max(17px,env(safe-area-inset-bottom));left:14px;right:92px;text-align:center;color:#777;font-size:9px;line-height:1.5;letter-spacing:.13em;pointer-events:none;z-index:2}
+#zoom{position:fixed;right:14px;bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:6px;z-index:3}
+#zoom button{width:34px;height:34px;padding:0;border:1px solid #000;border-radius:0;background:#000;color:#fff;font:18px/1 Arial,sans-serif;touch-action:manipulation}
+#zoom button:active{background:#444}
+#message{position:fixed;inset:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .42s ease;z-index:5}
+#message pre{font:600 clamp(15px,3.5vw,25px)/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;padding:24px;margin:0}
+#message.show{opacity:1;visibility:visible}
+@media(min-width:700px){#name{font-size:12px;padding:12px 20px}#status{font-size:10px}}
 </style>
 </head>
 <body>
-<canvas id="map"></canvas>
+<canvas id="map" aria-label="Interactive map of pages on Abyssal Bar"></canvas>
 <div id="name">ABYSSAL BAR</div>
-<div id="status">DRAG TO EXPLORE</div>
+<div id="status">DRAG TO MOVE · PINCH TO ZOOM · TAP A DOT</div>
+<div id="zoom" aria-label="Zoom controls">
+  <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+  <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+</div>
 <div id="message"><pre>flag[
     fun(
         txt(
@@ -36,195 +45,437 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 ]</pre></div>
 <script>
 (() => {
-  const canvas = document.getElementById('map');
-  const ctx = canvas.getContext('2d');
-  const nameBox = document.getElementById('name');
-  const status = document.getElementById('status');
-  const message = document.getElementById('message');
-  const api = 'https://api.github.com/repos/DiceeInked/abyssalbar/git/trees/main?recursive=1';
-  let width=innerWidth,height=innerHeight,dpr=1;
-  let nodes=[],edges=[],selected=0;
-  let camera={x:0,y:0},cameraTarget={x:0,y:0};
-  let pointer=null,pulling=null,pullDistance=0,finished=false;
-  let lastTime=0;
+  "use strict";
 
-  function resize(){
-    dpr=Math.min(devicePixelRatio||1,2);
-    width=innerWidth;height=innerHeight;
-    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
-    ctx.setTransform(dpr,0,0,dpr,0,0);
+  const canvas = document.getElementById("map");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const nameBox = document.getElementById("name");
+  const status = document.getElementById("status");
+  const message = document.getElementById("message");
+  const zoomIn = document.getElementById("zoom-in");
+  const zoomOut = document.getElementById("zoom-out");
+  const api = "https://api.github.com/repos/DiceeInked/abyssalbar/git/trees/main?recursive=1";
+
+  let width = innerWidth;
+  let height = innerHeight;
+  let dpr = 1;
+  let gridGap = 116;
+  let nodes = [];
+  let edges = [];
+  let selected = 0;
+  let camera = { x: 0, y: 0 };
+  let cameraTarget = { x: 0, y: 0 };
+  let zoom = 1.12;
+  let zoomTarget = 1.12;
+  let gesture = null;
+  let activePointers = new Map();
+  let finished = false;
+  let previousFrame = 0;
+
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const lerp = (a, b, amount) => a + (b - a) * amount;
+
+  function resize() {
+    width = innerWidth;
+    height = innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gridGap = clamp(Math.min(width, height) * 0.31, 104, 138);
+    if (nodes.length) placeGrid();
   }
-  addEventListener('resize',resize);resize();
+  addEventListener("resize", resize);
 
-  function buildTree(paths){
-    const folders=new Set(['']);
-    for(const path of paths){
-      const parts=path.split('/');
-      for(let i=1;i<parts.length;i++) folders.add(parts.slice(0,i).join('/'));
+  function placeGrid() {
+    const columns = Math.ceil(Math.sqrt(nodes.length));
+    const rows = Math.ceil(nodes.length / columns);
+    const rootColumn = Math.floor(columns / 2);
+    const rootRow = Math.floor(rows / 2);
+    const cells = [];
+
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        cells.push({ row, column });
+      }
     }
-    const pages=paths.filter(p=>p.toLowerCase().endsWith('/index.html'));
-    const entries=[{path:'',label:'ABYSSAL BAR',depth:0,parent:-1}];
-    for(const path of pages){
-      const folder=path.slice(0,-11);
-      if(!folder) continue;
-      const parts=folder.split('/');
-      entries.push({path:folder,label:parts[parts.length-1],depth:parts.length,parent:-1});
-    }
-    entries.sort((a,b)=>a.depth-b.depth||a.path.localeCompare(b.path));
-    const byPath=new Map(entries.map((n,i)=>[n.path,i]));
-    entries.forEach((n,i)=>{
-      if(i===0)return;
-      let parent=n.path.includes('/')?n.path.slice(0,n.path.lastIndexOf('/')):'';
-      while(!byPath.has(parent)&&parent) parent=parent.includes('/')?parent.slice(0,parent.lastIndexOf('/')):'';
-      n.parent=byPath.has(parent)?byPath.get(parent):0;
+
+    cells.sort((a, b) => {
+      const da = Math.abs(a.column - rootColumn) + Math.abs(a.row - rootRow);
+      const db = Math.abs(b.column - rootColumn) + Math.abs(b.row - rootRow);
+      return da - db || a.row - b.row || a.column - b.column;
     });
-    const children=entries.map(()=>[]);
-    entries.forEach((n,i)=>{if(i)children[n.parent].push(i)});
-    const positions=entries.map(()=>({x:0,y:0}));
-    function place(index,x,y,spread){
-      positions[index]={x,y};
-      const kids=children[index];
-      if(!kids.length)return;
-      const step=spread/kids.length;
-      kids.forEach((child,j)=>{
-        const angle=-Math.PI/2+(j-(kids.length-1)/2)*Math.min(.8,step*.72);
-        const radius=170+entries[child].depth*12;
-        place(child,x+Math.cos(angle)*radius,y+Math.sin(angle)*radius,Math.max(1.1,spread*.72));
+
+    nodes.forEach((node, index) => {
+      const cell = cells[index];
+      node.column = cell.column;
+      node.row = cell.row;
+      node.x = (cell.column - (columns - 1) / 2) * gridGap;
+      node.y = (cell.row - (rows - 1) / 2) * gridGap;
+    });
+  }
+
+  function buildTree(paths) {
+    const pages = paths
+      .filter(path => path.toLowerCase().endsWith("/index.html"))
+      .map(path => path.slice(0, -11))
+      .filter(Boolean);
+
+    const entries = [{ path: "", label: "ABYSSAL BAR", depth: 0, parent: -1 }];
+    pages.sort((a, b) => {
+      const depthA = a.split("/").length;
+      const depthB = b.split("/").length;
+      return depthA - depthB || a.localeCompare(b);
+    });
+
+    for (const folder of pages) {
+      const parts = folder.split("/");
+      entries.push({
+        path: folder,
+        label: parts[parts.length - 1],
+        depth: parts.length,
+        parent: 0
       });
     }
-    place(0,0,0,Math.min(Math.PI*1.8,Math.max(1.8,children[0].length*.5)));
-    nodes=entries.map((n,i)=>({...n,...positions[i],radius:5,screenX:0,screenY:0}));
-    edges=entries.slice(1).map((n,i)=>[n.parent,i+1]);
-    selected=0;
-    nameBox.textContent=nodes[0].label;
-    camera={x:0,y:0};cameraTarget={x:0,y:0};
+
+    const byPath = new Map(entries.map((node, index) => [node.path, index]));
+    entries.forEach((node, index) => {
+      if (index === 0) return;
+      let parent = node.path.includes("/")
+        ? node.path.slice(0, node.path.lastIndexOf("/"))
+        : "";
+      while (parent && !byPath.has(parent)) {
+        parent = parent.includes("/")
+          ? parent.slice(0, parent.lastIndexOf("/"))
+          : "";
+      }
+      node.parent = byPath.has(parent) ? byPath.get(parent) : 0;
+    });
+
+    nodes = entries.map(node => ({
+      ...node,
+      x: 0,
+      y: 0,
+      radius: 4,
+      screenX: 0,
+      screenY: 0
+    }));
+    edges = entries.slice(1).map((node, index) => [node.parent, index + 1]);
+    placeGrid();
+
+    selected = 0;
+    nameBox.textContent = nodes[0].label;
+    camera = { x: nodes[0].x, y: nodes[0].y };
+    cameraTarget = { x: nodes[0].x, y: nodes[0].y };
   }
 
-  async function load(){
-    try{
-      const response=await fetch(api,{headers:{Accept:'application/vnd.github+json'}});
-      if(!response.ok)throw new Error('Repository tree unavailable');
-      const data=await response.json();
-      const paths=(data.tree||[]).filter(item=>item.type==='blob').map(item=>item.path);
+  async function load() {
+    try {
+      const response = await fetch(api, {
+        headers: { Accept: "application/vnd.github+json" },
+        cache: "no-cache"
+      });
+      if (!response.ok) throw new Error("Repository tree unavailable");
+      const data = await response.json();
+      if (data.truncated) throw new Error("Repository tree was incomplete");
+      const paths = (data.tree || [])
+        .filter(item => item.type === "blob")
+        .map(item => item.path);
       buildTree(paths);
-      status.textContent=nodes.length-1+' PAGES FOUND · DRAG TO EXPLORE';
-    }catch(error){
-      status.textContent='COULD NOT LOAD THE WEBSITE MAP';
+      status.textContent = (nodes.length - 1) + " PAGES FOUND · DRAG TO MOVE · PINCH TO ZOOM";
+    } catch (error) {
       buildTree([]);
+      status.textContent = "PAGE MAP UNAVAILABLE · SHOWING HOME";
     }
   }
 
-  function screenPoint(node){
-    return {x:width/2+node.x-camera.x,y:height/2+node.y-camera.y};
+  function screenPoint(node) {
+    return {
+      x: width / 2 + (node.x - camera.x) * zoom,
+      y: height / 2 + (node.y - camera.y) * zoom
+    };
   }
-  function nearest(x,y){
-    let best=0,bestDistance=Infinity;
-    nodes.forEach((n,i)=>{
-      const p=screenPoint(n),d=Math.hypot(p.x-x,p.y-y);
-      if(d<bestDistance){bestDistance=d;best=i;}
+
+  function nearest(x, y) {
+    let best = 0;
+    let bestDistance = Infinity;
+    nodes.forEach((node, index) => {
+      const point = screenPoint(node);
+      const distance = Math.hypot(point.x - x, point.y - y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = index;
+      }
     });
-    return {index:best,distance:bestDistance};
+    return { index: best, distance: bestDistance };
   }
-  function select(index){
-    selected=index;
-    nameBox.textContent=nodes[index]?.label||'ABYSSAL BAR';
+
+  function select(index) {
+    if (!nodes[index]) return;
+    selected = index;
+    nameBox.textContent = nodes[index].label;
   }
-  function draw(time){
-    const dt=Math.min((time-lastTime)/1000||0,.04);lastTime=time;
-    camera.x+=(cameraTarget.x-camera.x)*Math.min(1,dt*7);
-    camera.y+=(cameraTarget.y-camera.y)*Math.min(1,dt*7);
-    ctx.clearRect(0,0,width,height);
-    const active=nearest(width/2,height/2).index;
-    if(!pointer&&!pulling)select(active);
-    nodes.forEach((n,i)=>{
-      const p=screenPoint(n);n.screenX=p.x;n.screenY=p.y;
-    });
-    ctx.lineWidth=1;
-    ctx.strokeStyle='#000';
-    edges.forEach(([a,b])=>{
-      const A=nodes[a],B=nodes[b];
-      ctx.beginPath();ctx.moveTo(A.screenX,A.screenY);ctx.lineTo(B.screenX,B.screenY);ctx.stroke();
-    });
-    nodes.forEach((n,i)=>{
-      const distance=Math.hypot(n.screenX-width/2,n.screenY-height/2);
-      const proximity=Math.max(0,1-distance/Math.max(width,height)*.75);
-      const r=5+proximity*3.2;
-      ctx.beginPath();ctx.arc(n.screenX,n.screenY,r,0,Math.PI*2);ctx.fillStyle='#000';ctx.fill();
-    });
-    if(selected>=0&&nodes[selected]){
-      const n=nodes[selected];
-      ctx.beginPath();ctx.moveTo(n.screenX,n.screenY);ctx.lineTo(n.screenX,0);ctx.strokeStyle='#000';ctx.lineWidth=1;ctx.stroke();
+
+  function focusNode(index) {
+    if (!nodes[index]) return;
+    select(index);
+    cameraTarget.x = nodes[index].x;
+    cameraTarget.y = nodes[index].y;
+  }
+
+  function openNode(index) {
+    const node = nodes[index];
+    if (!node || !node.path) return;
+    const target = "./" + encodeURI(node.path) + "/";
+    window.location.href = target;
+  }
+
+  function beginPull(index, point) {
+    gesture = {
+      type: "pull",
+      index,
+      start: point,
+      point,
+      distance: 0
+    };
+  }
+
+  function pointerDown(event) {
+    if (finished) return;
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (activePointers.size === 2) {
+      const pair = Array.from(activePointers.values());
+      gesture = {
+        type: "pinch",
+        startDistance: Math.max(1, Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y)),
+        startZoom: zoomTarget
+      };
+      return;
     }
-    if(pulling&&nodes[pulling.index]){
-      const n=nodes[pulling.index],p=screenPoint(n);
-      const strength=Math.min(1,pullDistance/150);
-      const radius=8+strength*pullDistance*.22;
+    if (activePointers.size !== 1) return;
+
+    const point = { x: event.clientX, y: event.clientY };
+    const hit = nearest(point.x, point.y);
+    const selectedPoint = nodes[selected] ? screenPoint(nodes[selected]) : null;
+    const selectedIsCentered = selectedPoint &&
+      Math.hypot(selectedPoint.x - width / 2, selectedPoint.y - height / 2) < 26;
+
+    if (hit.index === selected && selectedIsCentered && hit.distance < 28) {
+      beginPull(selected, point);
+    } else {
+      gesture = {
+        type: "pending",
+        start: point,
+        last: point,
+        hitIndex: hit.distance < 25 ? hit.index : -1,
+        moved: false
+      };
+    }
+  }
+
+  function pointerMove(event) {
+    if (!activePointers.has(event.pointerId)) return;
+    event.preventDefault();
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (activePointers.size >= 2 && gesture && gesture.type === "pinch") {
+      const pair = Array.from(activePointers.values());
+      const midpoint = {
+        x: (pair[0].x + pair[1].x) / 2,
+        y: (pair[0].y + pair[1].y) / 2
+      };
+      const distance = Math.max(1, Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y));
+      const anchorWorldX = (midpoint.x - width / 2) / zoomTarget + cameraTarget.x;
+      const anchorWorldY = (midpoint.y - height / 2) / zoomTarget + cameraTarget.y;
+      zoomTarget = clamp(gesture.startZoom * distance / gesture.startDistance, 0.55, 2.8);
+      cameraTarget.x = anchorWorldX - (midpoint.x - width / 2) / zoomTarget;
+      cameraTarget.y = anchorWorldY - (midpoint.y - height / 2) / zoomTarget;
+      return;
+    }
+
+    if (!gesture || activePointers.size !== 1) return;
+    const point = { x: event.clientX, y: event.clientY };
+
+    if (gesture.type === "pull") {
+      gesture.point = point;
+      gesture.distance = Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y);
+      const unlockDistance = Math.hypot(width, height) * 0.46;
+      if (gesture.distance > unlockDistance && !finished) {
+        finished = true;
+        message.classList.add("show");
+      }
+      return;
+    }
+
+    if (gesture.type === "pending") {
+      const movement = Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y);
+      if (movement > 7) {
+        gesture.type = "pan";
+        gesture.moved = true;
+      }
+    }
+
+    if (gesture.type === "pan") {
+      const dx = point.x - gesture.last.x;
+      const dy = point.y - gesture.last.y;
+      cameraTarget.x -= dx / zoomTarget;
+      cameraTarget.y -= dy / zoomTarget;
+      gesture.last = point;
+      gesture.moved = true;
+    }
+  }
+
+  function pointerUp(event, cancelled = false) {
+    if (!activePointers.has(event.pointerId)) return;
+    activePointers.delete(event.pointerId);
+
+    if (activePointers.size > 0) {
+      if (gesture && gesture.type !== "pinch") gesture = null;
+      return;
+    }
+    if (!gesture) return;
+
+    const finishedGesture = gesture;
+    gesture = null;
+    if (cancelled || finished) return;
+
+    if (finishedGesture.type === "pull") {
+      if (finishedGesture.distance < 9) openNode(finishedGesture.index);
+      return;
+    }
+
+    if (finishedGesture.type === "pending") {
+      if (finishedGesture.hitIndex >= 0) {
+        const index = finishedGesture.hitIndex;
+        const point = screenPoint(nodes[index]);
+        const centered = Math.hypot(point.x - width / 2, point.y - height / 2) < 26;
+        if (index === selected && centered) openNode(index);
+        else focusNode(index);
+      } else {
+        focusNode(nearest(width / 2, height / 2).index);
+      }
+      return;
+    }
+
+    if (finishedGesture.type === "pan" || finishedGesture.type === "pinch") {
+      focusNode(nearest(width / 2, height / 2).index);
+    }
+  }
+
+  canvas.addEventListener("pointerdown", pointerDown);
+  canvas.addEventListener("pointermove", pointerMove);
+  canvas.addEventListener("pointerup", event => pointerUp(event));
+  canvas.addEventListener("pointercancel", event => pointerUp(event, true));
+  canvas.addEventListener("lostpointercapture", event => pointerUp(event, true));
+
+  canvas.addEventListener("wheel", event => {
+    event.preventDefault();
+    const anchorX = (event.clientX - width / 2) / zoomTarget + cameraTarget.x;
+    const anchorY = (event.clientY - height / 2) / zoomTarget + cameraTarget.y;
+    zoomTarget = clamp(zoomTarget * Math.exp(-event.deltaY * 0.0012), 0.55, 2.8);
+    cameraTarget.x = anchorX - (event.clientX - width / 2) / zoomTarget;
+    cameraTarget.y = anchorY - (event.clientY - height / 2) / zoomTarget;
+  }, { passive: false });
+
+  function changeZoom(amount) {
+    zoomTarget = clamp(zoomTarget * amount, 0.55, 2.8);
+  }
+  zoomIn.addEventListener("pointerdown", event => event.stopPropagation());
+  zoomOut.addEventListener("pointerdown", event => event.stopPropagation());
+  zoomIn.addEventListener("click", () => changeZoom(1.2));
+  zoomOut.addEventListener("click", () => changeZoom(1 / 1.2));
+
+  function draw(time) {
+    const dt = Math.min((time - previousFrame) / 1000 || 0.016, 0.05);
+    previousFrame = time;
+    const smooth = 1 - Math.exp(-dt * 9);
+    camera.x = lerp(camera.x, cameraTarget.x, smooth);
+    camera.y = lerp(camera.y, cameraTarget.y, smooth);
+    zoom = lerp(zoom, zoomTarget, smooth);
+
+    const background = ctx.createLinearGradient(0, 0, 0, height);
+    background.addColorStop(0, "#ffffff");
+    background.addColorStop(0.48, "#f7f7f7");
+    background.addColorStop(1, "#e9e9e9");
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
+
+    if (!gesture || gesture.type === "pan" || gesture.type === "pending") {
+      select(nearest(width / 2, height / 2).index);
+    }
+
+    nodes.forEach(node => {
+      const point = screenPoint(node);
+      node.screenX = point.x;
+      node.screenY = point.y;
+      const distance = Math.hypot(point.x - width / 2, point.y - height / 2);
+      const proximity = clamp(1 - distance / (gridGap * zoom * 1.35), 0, 1);
+      const targetRadius = 3.7 + Math.pow(proximity, 1.55) * 8.2;
+      node.radius = lerp(node.radius, targetRadius, 1 - Math.exp(-dt * 13));
+    });
+
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(0,0,0,0.72)";
+    edges.forEach(edge => {
+      const a = nodes[edge[0]];
+      const b = nodes[edge[1]];
+      if (!a || !b) return;
       ctx.beginPath();
-      const points=64;
-      for(let i=0;i<=points;i++){
-        const a=i/points*Math.PI*2;
-        const wobble=1+strength*(.12*Math.sin(a*7+time*.018)+.08*Math.sin(a*11-time*.013));
-        const x=p.x+Math.cos(a)*radius*wobble,y=p.y+Math.sin(a)*radius*wobble;
-        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      ctx.moveTo(a.screenX, a.screenY);
+      ctx.lineTo(b.screenX, b.screenY);
+      ctx.stroke();
+    });
+
+    nodes.forEach(node => {
+      ctx.beginPath();
+      ctx.arc(node.screenX, node.screenY, node.radius, 0, Math.PI * 2);
+      ctx.fillStyle = "#000";
+      ctx.fill();
+    });
+
+    if (gesture && gesture.type === "pull" && nodes[gesture.index]) {
+      const node = nodes[gesture.index];
+      const distance = gesture.distance;
+      const strength = clamp(distance / 240, 0, 1);
+      const radius = 10 + distance * 1.72;
+      const centerX = node.screenX;
+      const centerY = node.screenY;
+      const wobbleAmount = 0.025 + strength * 0.14;
+      const points = 88;
+
+      ctx.beginPath();
+      for (let i = 0; i <= points; i++) {
+        const angle = i / points * Math.PI * 2;
+        const wobble = 1
+          + wobbleAmount * Math.sin(angle * 7 + time * 0.014)
+          + wobbleAmount * 0.62 * Math.sin(angle * 11 - time * 0.011)
+          + wobbleAmount * 0.35 * Math.sin(angle * 17 + time * 0.019);
+        const x = centerX + Math.cos(angle) * radius * wobble;
+        const y = centerY + Math.sin(angle) * radius * wobble;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       }
-      ctx.closePath();ctx.fillStyle='#000';ctx.fill();
-      if(pullDistance>0){
-        ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(pointer.x,pointer.y);ctx.strokeStyle='#000';ctx.stroke();
-      }
-      if(pullDistance>Math.max(width,height)*.42&&!finished){
-        finished=true;message.classList.add('show');
+      ctx.closePath();
+      ctx.fillStyle = "#000";
+      ctx.fill();
+
+      if (distance > 9) {
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY);
+        ctx.lineTo(gesture.point.x, gesture.point.y);
+        ctx.lineWidth = Math.max(1, 2.5 * (1 - strength * 0.4));
+        ctx.strokeStyle = "#000";
+        ctx.stroke();
       }
     }
+
     requestAnimationFrame(draw);
   }
 
-  function pointFromEvent(e){return {x:e.clientX,y:e.clientY};}
-  canvas.addEventListener('pointerdown',e=>{
-    if(finished)return;
-    canvas.setPointerCapture(e.pointerId);
-    const p=pointFromEvent(e),hit=nearest(p.x,p.y);
-    pointer=p;
-    if(hit.distance<30){
-      pulling={index:hit.index,start:p};
-      select(hit.index);
-      pullDistance=0;
-    }else{
-      pulling=null;
-      pointer={...p,pan:true,lastX:p.x,lastY:p.y};
-    }
-  });
-  canvas.addEventListener('pointermove',e=>{
-    if(!pointer)return;
-    const p=pointFromEvent(e);
-    if(pulling){
-      pointer=p;
-      pullDistance=Math.hypot(p.x-pulling.start.x,p.y-pulling.start.y);
-    }else if(pointer.pan){
-      cameraTarget.x-=(p.x-pointer.lastX);
-      cameraTarget.y-=(p.y-pointer.lastY);
-      pointer.lastX=p.x;pointer.lastY=p.y;
-    }
-  });
-  function release(){
-    if(!pointer)return;
-    if(pulling){
-      if(pullDistance<18){
-        const path=nodes[pulling.index].path;
-        if(path)location.href='./'+path+'/';
-      }else if(!finished){
-        const n=nodes[pulling.index];
-        cameraTarget.x=n.x;cameraTarget.y=n.y;
-      }
-    }else{
-      const hit=nearest(width/2,height/2);
-      select(hit.index);
-      cameraTarget.x=nodes[hit.index].x;
-      cameraTarget.y=nodes[hit.index].y;
-    }
-    pointer=null;pulling=null;pullDistance=0;
-  }
-  canvas.addEventListener('pointerup',release);
-  canvas.addEventListener('pointercancel',release);
+  resize();
   load();
   requestAnimationFrame(draw);
 })();
