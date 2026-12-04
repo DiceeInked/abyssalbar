@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050505">
+  <meta name="description" content="Generate and copy random letters from writing systems around the world.">
+  <title>Random | Abyssal</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page-bg: #050505;
+      --panel-bg: #101010;
+      --panel-bg-deep: #090909;
+      --text: #f7f7f7;
+      --muted-text: #aaa;
+      --border: #303030;
+      --accent: #00ffc8;
+      --accent-ink: #001e17;
+      --bar-start: #66877f;
+      --bar-middle: #00ffc8;
+      --bar-end: #b4c9c3;
+      --card-radius: 16px;
+      --button-radius: 999px;
+      --content-width: 880px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      min-height: 100%;
+      background: var(--page-bg);
+      scroll-behavior: smooth;
+    }
+
+    body {
+      min-height: 100%;
+      margin: 0;
+      background: var(--page-bg);
+      color: var(--text);
+      font: 16px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, a { font: inherit; -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .page {
+      width: min(var(--content-width), 100%);
+      margin: 0 auto;
+      padding: clamp(20px, 5vw, 48px) clamp(16px, 4vw, 32px) 44px;
+    }
+
+    .topline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 30px;
+      color: #d5d5d5;
+      font-size: .76rem;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 18px #00ffc855;
+    }
+
+    .quote {
+      max-width: 58%;
+      color: #888;
+      font-size: clamp(.65rem, 2vw, .76rem);
+      letter-spacing: .02em;
+      line-height: 1.35;
+      text-align: right;
+      text-transform: none;
+      overflow-wrap: anywhere;
+    }
+
+    .section-bar {
+      height: 2px;
+      margin-bottom: 28px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, var(--bar-start), var(--bar-middle), var(--bar-end));
+    }
+
+    .eyebrow {
+      margin: 0 0 10px;
+      color: var(--accent);
+      font-size: .78rem;
+      font-weight: 700;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: clamp(2.8rem, 10vw, 5.2rem);
+      font-weight: 780;
+      letter-spacing: -.06em;
+      line-height: .98;
+      overflow-wrap: anywhere;
+    }
+
+    .body-copy {
+      max-width: 660px;
+      margin: 0 0 26px;
+      color: #c4c4c4;
+      font-size: 1.04rem;
+    }
+
+    .notice {
+      margin: 0 0 24px;
+      padding: 14px 16px;
+      border: 1px solid #00ffc83d;
+      border-radius: 14px;
+      background: #00ffc809;
+      color: #c9e9e2;
+      font-size: .92rem;
+    }
+
+    .generator {
+      padding: clamp(18px, 4vw, 28px);
+      border: 1px solid var(--border);
+      border-radius: var(--card-radius);
+      background: linear-gradient(145deg, var(--panel-bg), var(--panel-bg-deep));
+    }
+
+    .generator-label {
+      margin: 0 0 14px;
+      color: var(--muted-text);
+      font-size: .72rem;
+      font-weight: 750;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .output {
+      display: flex;
+      align-items: center;
+      min-height: 190px;
+      padding: 22px;
+      border: 1px solid #00ffc847;
+      border-radius: 14px;
+      background: #00ffc807;
+      color: #f7fffd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: clamp(1.25rem, 4.4vw, 2rem);
+      font-weight: 600;
+      line-height: 1.8;
+      letter-spacing: .055em;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .button-row { margin-top: 18px; }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 52px;
+      padding: 12px 20px;
+      border: 1px solid var(--accent);
+      border-radius: var(--button-radius);
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 800;
+      letter-spacing: .035em;
+      cursor: pointer;
+      transition: filter .15s ease, transform .15s ease;
+    }
+
+    .button:hover { filter: brightness(1.08); }
+    .button:active { transform: translateY(1px); }
+
+    .status {
+      min-height: 1.5em;
+      margin: 13px 2px 0;
+      color: var(--muted-text);
+      font-size: .88rem;
+    }
+
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 34px;
+      padding-top: 20px;
+      border-top: 1px solid #292929;
+      color: #888;
+      font-size: .8rem;
+    }
+
+    footer a { color: #b5b5b5; text-underline-offset: 3px; }
+
+    @media (min-width: 700px) {
+      .output { min-height: 230px; }
+      .button { width: auto; min-width: 250px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div class="topline">
+        <a class="brand" href="../menu/" aria-label="Back to the Abyssal menu">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>Abyssal</span>
+        </a>
+        <span class="quote" id="siteQuote" aria-live="polite">Commitment is key.</span>
+      </div>
+
+      <div class="section-bar" aria-hidden="true"></div>
+
+      <p class="eyebrow">A completely random utility</p>
+      <h1>Random<span style="color:var(--accent)">.</span></h1>
+      <p class="body-copy">A little pile of letters from writing systems around the world. Generate a fresh batch and copy it straight to your clipboard.</p>
+    </header>
+
+    <div class="notice">
+      <strong>Letters only.</strong> The generator filters for Unicode letters, leaving out emoji, numbers, punctuation, and symbols.
+    </div>
+
+    <section class="generator" aria-labelledby="generatorTitle">
+      <p class="generator-label" id="generatorTitle">Your random characters</p>
+      <div class="output" id="randomOutput" aria-live="polite" aria-label="Randomly generated letters"></div>
+      <div class="button-row">
+        <button class="button" id="generateCopy" type="button">GENERATE &amp; COPY</button>
+      </div>
+      <p class="status" id="copyStatus" role="status" aria-live="polite">A fresh batch is ready. Press the button to generate and copy another.</p>
+    </section>
+
+    <footer>
+      <span>RANDOM · ABYSSAL</span>
+      <a href="../menu/">Back to the dot menu</a>
+    </footer>
+  </main>
+
+  <script>
+    // The header quote is chosen only from the approved quotes.md list.
+    const quoteElement = document.getElementById("siteQuote");
+    const fallbackQuotes = [
+      "Commitment is key.",
+      "It's all about the presentation",
+      "a drop a day will eventually fill up a well."
+    ];
+
+    function displayRandomQuote(approvedQuotes) {
+      const usableQuotes = approvedQuotes.filter((quote) => quote.trim().length > 0);
+      if (!usableQuotes.length) return;
+      quoteElement.textContent = usableQuotes[Math.floor(Math.random() * usableQuotes.length)];
+    }
+
+    displayRandomQuote(fallbackQuotes);
+
+    fetch("../quotes.md", { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("Could not load quotes.md");
+        return response.text();
+      })
+      .then((markdown) => {
+        const approvedQuotes = markdown
+          .split(/\r?\n/)
+          .map((line) => {
+            const match = line.match(/^\s*-\s*["“](.*?)["”]\s*$/);
+            return match ? match[1].trim() : "";
+          })
+          .filter(Boolean);
+        if (approvedQuotes.length) displayRandomQuote(approvedQuotes);
+      })
+      .catch(() => {});
+
+    // Sample only Unicode letters from a broad collection of writing systems.
+    // Unicode's Letter property excludes numbers, punctuation, marks, and symbols.
+    const letterRanges = [
+      [0x0041, 0x024F], [0x0370, 0x052F], [0x0531, 0x0588],
+      [0x05D0, 0x05EA], [0x0620, 0x06D3], [0x0710, 0x074F],
+      [0x0780, 0x07B1], [0x0800, 0x085B], [0x08A0, 0x08C9],
+      [0x0904, 0x097F], [0x0985, 0x09FF], [0x0A05, 0x0A7F],
+      [0x0A85, 0x0AFF], [0x0B05, 0x0B7F], [0x0B85, 0x0BFF],
+      [0x0C05, 0x0C7F], [0x0C85, 0x0CFF], [0x0D05, 0x0D7F],
+      [0x0D85, 0x0DFF], [0x0E01, 0x0E5B], [0x0E81, 0x0EDF],
+      [0x0F40, 0x0FBC], [0x1000, 0x109F], [0x10A0, 0x10FF],
+      [0x1200, 0x137F], [0x13A0, 0x13FF], [0x1401, 0x167F],
+      [0x1681, 0x169A], [0x16A0, 0x16EA], [0x1700, 0x177F],
+      [0x1780, 0x17FF], [0x1800, 0x18AF], [0x1900, 0x1CFF],
+      [0x1E00, 0x1EFF], [0x3041, 0x30FF], [0x3105, 0x312F],
+      [0x3131, 0x318E], [0x3400, 0x4DBF], [0x4E00, 0x9FFF],
+      [0xA000, 0xA4CF], [0xA800, 0xABFF], [0xAC00, 0xD7AF],
+      [0xF900, 0xFAFF], [0x10000, 0x100FA], [0x10300, 0x107FF],
+      [0x10800, 0x11FFF], [0x16A40, 0x16F9F], [0x1E900, 0x1E943],
+      [0x20000, 0x2FA1F]
+    ];
+
+    const letterPool = [];
+    const isLetter = /^\p{L}$/u;
+
+    for (const [start, end] of letterRanges) {
+      for (let point = start; point <= end; point++) {
+        const character = String.fromCodePoint(point);
+        if (isLetter.test(character)) letterPool.push(character);
+      }
+    }
+
+    function randomIndex(maximum) {
+      if (window.crypto && window.crypto.getRandomValues) {
+        const value = new Uint32Array(1);
+        window.crypto.getRandomValues(value);
+        return value[0] % maximum;
+      }
+      return Math.floor(Math.random() * maximum);
+    }
+
+    function makeRandomText(length = 64) {
+      let result = "";
+      for (let i = 0; i < length; i++) {
+        result += letterPool[randomIndex(letterPool.length)];
+      }
+      return result;
+    }
+
+    const output = document.getElementById("randomOutput");
+    const button = document.getElementById("generateCopy");
+    const status = document.getElementById("copyStatus");
+    let currentText = "";
+
+    function generateText() {
+      currentText = makeRandomText();
+      output.textContent = currentText;
+    }
+
+    async function copyText() {
+      try {
+        await navigator.clipboard.writeText(currentText);
+        status.textContent = "New characters generated and copied to your clipboard.";
+      } catch (error) {
+        const temporaryField = document.createElement("textarea");
+        temporaryField.value = currentText;
+        temporaryField.setAttribute("readonly", "");
+        temporaryField.style.position = "fixed";
+        temporaryField.style.opacity = "0";
+        document.body.appendChild(temporaryField);
+        temporaryField.select();
+
+        let copied = false;
+        try { copied = document.execCommand("copy"); } catch (_) {}
+        temporaryField.remove();
+
+        status.textContent = copied
+          ? "New characters generated and copied to your clipboard."
+          : "Your new characters are ready. Select the text to copy it manually.";
+      }
+    }
+
+    generateText();
+
+    button.addEventListener("click", async () => {
+      generateText();
+      await copyText();
+    });
+  </script>
+</body>
+</html>
