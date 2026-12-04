@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#ffffff">
+<title>Abyssal Bar</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff;font-family:Arial,Helvetica,sans-serif}
+body{background:linear-gradient(180deg,#fff 0%,#f8f8f8 34%,#ededed 100%);touch-action:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#name{position:fixed;top:18px;left:50%;transform:translateX(-50%);min-width:120px;max-width:calc(100vw - 36px);padding:10px 17px;background:#000;color:#fff;text-align:center;font-size:12px;letter-spacing:.13em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:2}
+#message{position:fixed;inset:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .45s ease;z-index:5}
+#message pre{font:600 clamp(15px,3.5vw,25px)/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;padding:24px}
+#message.show{opacity:1}
+#status{position:fixed;bottom:14px;left:0;right:0;text-align:center;color:#777;font-size:10px;letter-spacing:.12em;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<div id="name">ABYSSAL BAR</div>
+<div id="status">DRAG TO EXPLORE</div>
+<div id="message"><pre>flag[
+    fun(
+        txt(
+            TRANSPORT
+        )
+        /
+        var(
+            txt(
+                USER
+            )
+        )
+    )
+]</pre></div>
+<script>
+(() => {
+  const canvas = document.getElementById('map');
+  const ctx = canvas.getContext('2d');
+  const nameBox = document.getElementById('name');
+  const status = document.getElementById('status');
+  const message = document.getElementById('message');
+  const api = 'https://api.github.com/repos/DiceeInked/abyssalbar/git/trees/main?recursive=1';
+  let width=innerWidth,height=innerHeight,dpr=1;
+  let nodes=[],edges=[],selected=0;
+  let camera={x:0,y:0},cameraTarget={x:0,y:0};
+  let pointer=null,pulling=null,pullDistance=0,finished=false;
+  let lastTime=0;
+
+  function resize(){
+    dpr=Math.min(devicePixelRatio||1,2);
+    width=innerWidth;height=innerHeight;
+    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  addEventListener('resize',resize);resize();
+
+  function buildTree(paths){
+    const folders=new Set(['']);
+    for(const path of paths){
+      const parts=path.split('/');
+      for(let i=1;i<parts.length;i++) folders.add(parts.slice(0,i).join('/'));
+    }
+    const pages=paths.filter(p=>p.toLowerCase().endsWith('/index.html'));
+    const entries=[{path:'',label:'ABYSSAL BAR',depth:0,parent:-1}];
+    for(const path of pages){
+      const folder=path.slice(0,-11);
+      if(!folder) continue;
+      const parts=folder.split('/');
+      entries.push({path:folder,label:parts[parts.length-1],depth:parts.length,parent:-1});
+    }
+    entries.sort((a,b)=>a.depth-b.depth||a.path.localeCompare(b.path));
+    const byPath=new Map(entries.map((n,i)=>[n.path,i]));
+    entries.forEach((n,i)=>{
+      if(i===0)return;
+      let parent=n.path.includes('/')?n.path.slice(0,n.path.lastIndexOf('/')):'';
+      while(!byPath.has(parent)&&parent) parent=parent.includes('/')?parent.slice(0,parent.lastIndexOf('/')):'';
+      n.parent=byPath.has(parent)?byPath.get(parent):0;
+    });
+    const children=entries.map(()=>[]);
+    entries.forEach((n,i)=>{if(i)children[n.parent].push(i)});
+    const positions=entries.map(()=>({x:0,y:0}));
+    function place(index,x,y,spread){
+      positions[index]={x,y};
+      const kids=children[index];
+      if(!kids.length)return;
+      const step=spread/kids.length;
+      kids.forEach((child,j)=>{
+        const angle=-Math.PI/2+(j-(kids.length-1)/2)*Math.min(.8,step*.72);
+        const radius=170+entries[child].depth*12;
+        place(child,x+Math.cos(angle)*radius,y+Math.sin(angle)*radius,Math.max(1.1,spread*.72));
+      });
+    }
+    place(0,0,0,Math.min(Math.PI*1.8,Math.max(1.8,children[0].length*.5)));
+    nodes=entries.map((n,i)=>({...n,...positions[i],radius:5,screenX:0,screenY:0}));
+    edges=entries.slice(1).map((n,i)=>[n.parent,i+1]);
+    selected=0;
+    nameBox.textContent=nodes[0].label;
+    camera={x:0,y:0};cameraTarget={x:0,y:0};
+  }
+
+  async function load(){
+    try{
+      const response=await fetch(api,{headers:{Accept:'application/vnd.github+json'}});
+      if(!response.ok)throw new Error('Repository tree unavailable');
+      const data=await response.json();
+      const paths=(data.tree||[]).filter(item=>item.type==='blob').map(item=>item.path);
+      buildTree(paths);
+      status.textContent=nodes.length-1+' PAGES FOUND · DRAG TO EXPLORE';
+    }catch(error){
+      status.textContent='COULD NOT LOAD THE WEBSITE MAP';
+      buildTree([]);
+    }
+  }
+
+  function screenPoint(node){
+    return {x:width/2+node.x-camera.x,y:height/2+node.y-camera.y};
+  }
+  function nearest(x,y){
+    let best=0,bestDistance=Infinity;
+    nodes.forEach((n,i)=>{
+      const p=screenPoint(n),d=Math.hypot(p.x-x,p.y-y);
+      if(d<bestDistance){bestDistance=d;best=i;}
+    });
+    return {index:best,distance:bestDistance};
+  }
+  function select(index){
+    selected=index;
+    nameBox.textContent=nodes[index]?.label||'ABYSSAL BAR';
+  }
+  function draw(time){
+    const dt=Math.min((time-lastTime)/1000||0,.04);lastTime=time;
+    camera.x+=(cameraTarget.x-camera.x)*Math.min(1,dt*7);
+    camera.y+=(cameraTarget.y-camera.y)*Math.min(1,dt*7);
+    ctx.clearRect(0,0,width,height);
+    const active=nearest(width/2,height/2).index;
+    if(!pointer&&!pulling)select(active);
+    nodes.forEach((n,i)=>{
+      const p=screenPoint(n);n.screenX=p.x;n.screenY=p.y;
+    });
+    ctx.lineWidth=1;
+    ctx.strokeStyle='#000';
+    edges.forEach(([a,b])=>{
+      const A=nodes[a],B=nodes[b];
+      ctx.beginPath();ctx.moveTo(A.screenX,A.screenY);ctx.lineTo(B.screenX,B.screenY);ctx.stroke();
+    });
+    nodes.forEach((n,i)=>{
+      const distance=Math.hypot(n.screenX-width/2,n.screenY-height/2);
+      const proximity=Math.max(0,1-distance/Math.max(width,height)*.75);
+      const r=5+proximity*3.2;
+      ctx.beginPath();ctx.arc(n.screenX,n.screenY,r,0,Math.PI*2);ctx.fillStyle='#000';ctx.fill();
+    });
+    if(selected>=0&&nodes[selected]){
+      const n=nodes[selected];
+      ctx.beginPath();ctx.moveTo(n.screenX,n.screenY);ctx.lineTo(n.screenX,0);ctx.strokeStyle='#000';ctx.lineWidth=1;ctx.stroke();
+    }
+    if(pulling&&nodes[pulling.index]){
+      const n=nodes[pulling.index],p=screenPoint(n);
+      const strength=Math.min(1,pullDistance/150);
+      const radius=8+strength*pullDistance*.22;
+      ctx.beginPath();
+      const points=64;
+      for(let i=0;i<=points;i++){
+        const a=i/points*Math.PI*2;
+        const wobble=1+strength*(.12*Math.sin(a*7+time*.018)+.08*Math.sin(a*11-time*.013));
+        const x=p.x+Math.cos(a)*radius*wobble,y=p.y+Math.sin(a)*radius*wobble;
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      }
+      ctx.closePath();ctx.fillStyle='#000';ctx.fill();
+      if(pullDistance>0){
+        ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(pointer.x,pointer.y);ctx.strokeStyle='#000';ctx.stroke();
+      }
+      if(pullDistance>Math.max(width,height)*.42&&!finished){
+        finished=true;message.classList.add('show');
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+
+  function pointFromEvent(e){return {x:e.clientX,y:e.clientY};}
+  canvas.addEventListener('pointerdown',e=>{
+    if(finished)return;
+    canvas.setPointerCapture(e.pointerId);
+    const p=pointFromEvent(e),hit=nearest(p.x,p.y);
+    pointer=p;
+    if(hit.distance<30){
+      pulling={index:hit.index,start:p};
+      select(hit.index);
+      pullDistance=0;
+    }else{
+      pulling=null;
+      pointer={...p,pan:true,lastX:p.x,lastY:p.y};
+    }
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(!pointer)return;
+    const p=pointFromEvent(e);
+    if(pulling){
+      pointer=p;
+      pullDistance=Math.hypot(p.x-pulling.start.x,p.y-pulling.start.y);
+    }else if(pointer.pan){
+      cameraTarget.x-=(p.x-pointer.lastX);
+      cameraTarget.y-=(p.y-pointer.lastY);
+      pointer.lastX=p.x;pointer.lastY=p.y;
+    }
+  });
+  function release(){
+    if(!pointer)return;
+    if(pulling){
+      if(pullDistance<18){
+        const path=nodes[pulling.index].path;
+        if(path)location.href='./'+path+'/';
+      }else if(!finished){
+        const n=nodes[pulling.index];
+        cameraTarget.x=n.x;cameraTarget.y=n.y;
+      }
+    }else{
+      const hit=nearest(width/2,height/2);
+      select(hit.index);
+      cameraTarget.x=nodes[hit.index].x;
+      cameraTarget.y=nodes[hit.index].y;
+    }
+    pointer=null;pulling=null;pullDistance=0;
+  }
+  canvas.addEventListener('pointerup',release);
+  canvas.addEventListener('pointercancel',release);
+  load();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
