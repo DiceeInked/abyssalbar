@@ -1,499 +1,161 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
-<title>Abyssal Bar</title>
-<style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;width:100%;height:100%;overflow:hidden}
-body{font-family:Arial,Helvetica,sans-serif;background:linear-gradient(180deg,#fff 0%,#f8f8f8 42%,#e9e9e9 100%);touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-canvas:active{cursor:grabbing}
-#name{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);min-width:130px;max-width:calc(100vw - 112px);padding:11px 17px;background:#000;color:#fff;text-align:center;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:2}
-#status{position:fixed;bottom:max(17px,env(safe-area-inset-bottom));left:14px;right:92px;text-align:center;color:#777;font-size:9px;line-height:1.5;letter-spacing:.13em;pointer-events:none;z-index:2}
-#zoom{position:fixed;right:14px;bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:6px;z-index:3}
-#zoom button{width:34px;height:34px;padding:0;border:1px solid #000;border-radius:0;background:#000;color:#fff;font:18px/1 Arial,sans-serif;touch-action:manipulation}
-#zoom button:active{background:#444}
-#message{position:fixed;inset:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .42s ease;z-index:5}
-#message pre{font:600 clamp(15px,3.5vw,25px)/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;padding:24px;margin:0}
-#message.show{opacity:1;visibility:visible}
-@media(min-width:700px){#name{font-size:12px;padding:12px 20px}#status{font-size:10px}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050508">
+  <meta name="description" content="Abyssal Bar">
+  <title>Abyssal Bar</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #050508;
+      --indigo: #8b5cf6;
+      --pink: #ff0055;
+      --teal: #00ffc8;
+      --wood: #c89d7b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      min-height: 100%;
+      margin: 0;
+      background: var(--background);
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100svh;
+      overflow-x: hidden;
+      color: #fff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    main {
+      min-height: 100vh;
+      min-height: 100svh;
+      width: 100%;
+      padding: calc(24px + env(safe-area-inset-top, 0px)) 12px calc(24px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(28px, 6vh, 52px);
+    }
+
+    .wordmark {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    pre {
+      margin: 0;
+      white-space: pre;
+      font-family: inherit;
+      font-weight: 700;
+      line-height: 1.05;
+    }
+
+    .word-art {
+      font-size: clamp(8px, 2.45vw, 15px);
+      text-align: center;
+    }
+
+    .indigo {
+      color: var(--indigo);
+    }
+
+    .pink {
+      color: var(--pink);
+    }
+
+    .bar-stage {
+      position: relative;
+      --art-size: clamp(8px, 2.15vw, 13px);
+    }
+
+    .bar-art {
+      color: var(--wood);
+      font-size: var(--art-size);
+      line-height: 1.05;
+    }
+
+    .microphone-link {
+      position: absolute;
+      top: -7.8em;
+      left: 2ch;
+      display: block;
+      color: var(--teal);
+      font-size: var(--art-size);
+      line-height: 1.05;
+      text-decoration: none;
+      touch-action: manipulation;
+    }
+
+    .microphone-link pre {
+      color: var(--teal);
+    }
+
+    .microphone-link:focus-visible {
+      outline: 1px dashed var(--teal);
+      outline-offset: 4px;
+    }
+
+    @media (max-height: 440px) {
+      main {
+        gap: 22px;
+        padding-top: 18px;
+        padding-bottom: 18px;
+      }
+    }
+  </style>
 </head>
 <body>
-<canvas id="map" aria-label="Interactive map of pages on Abyssal Bar"></canvas>
-<div id="name">ABYSSAL BAR</div>
-<div id="status">DRAG TO MOVE · PINCH TO ZOOM · TAP A DOT</div>
-<div id="zoom" aria-label="Zoom controls">
-  <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
-  <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
-</div>
-<div id="message"><pre>flag[
-    fun(
-        txt(
-            TRANSPORT
-        )
-        /
-        var(
-            txt(
-                USER
-            )
-        )
-    )
-]</pre></div>
-<script>
-(() => {
-  "use strict";
+  <main>
+    <section class="wordmark" aria-label="Abyssal Bar">
+      <pre class="word-art indigo" aria-label="Abyssal">
+ ###  ####  #   #  ####  ####  ###  #
+#   # #   #  # #  #     #     #   # #
+##### ####    #    ###   ###  ##### #
+#   # #   #   #       #     # #   # #
+#   # ####    #   ####  ####  #   # #####
+      </pre>
+      <pre class="word-art pink" aria-label="Bar">
+####   ###  ####
+#   # #   # #   #
+####  ##### ####
+#   # #   # #  #
+####  #   # #   #
+      </pre>
+    </section>
 
-  const canvas = document.getElementById("map");
-  const ctx = canvas.getContext("2d", { alpha: false });
-  const nameBox = document.getElementById("name");
-  const status = document.getElementById("status");
-  const message = document.getElementById("message");
-  const zoomIn = document.getElementById("zoom-in");
-  const zoomOut = document.getElementById("zoom-out");
-  const api = "https://api.github.com/repos/DiceeInked/abyssalbar/git/trees/main?recursive=1";
-
-  let width = innerWidth;
-  let height = innerHeight;
-  let dpr = 1;
-  let gridGap = 116;
-  let nodes = [];
-  let edges = [];
-  let selected = 0;
-  let camera = { x: 0, y: 0 };
-  let cameraTarget = { x: 0, y: 0 };
-  let zoom = 1.12;
-  let zoomTarget = 1.12;
-  let gesture = null;
-  let activePointers = new Map();
-  let finished = false;
-  let previousFrame = 0;
-
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-  const lerp = (a, b, amount) => a + (b - a) * amount;
-
-  function resize() {
-    width = innerWidth;
-    height = innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    gridGap = clamp(Math.min(width, height) * 0.31, 104, 138);
-    if (nodes.length) placeGrid();
-  }
-  addEventListener("resize", resize);
-
-  function placeGrid() {
-    const columns = Math.ceil(Math.sqrt(nodes.length));
-    const rows = Math.ceil(nodes.length / columns);
-    const rootColumn = Math.floor(columns / 2);
-    const rootRow = Math.floor(rows / 2);
-    const cells = [];
-
-    for (let row = 0; row < rows; row++) {
-      for (let column = 0; column < columns; column++) {
-        cells.push({ row, column });
-      }
-    }
-
-    cells.sort((a, b) => {
-      const da = Math.abs(a.column - rootColumn) + Math.abs(a.row - rootRow);
-      const db = Math.abs(b.column - rootColumn) + Math.abs(b.row - rootRow);
-      return da - db || a.row - b.row || a.column - b.column;
-    });
-
-    nodes.forEach((node, index) => {
-      const cell = cells[index];
-      node.column = cell.column;
-      node.row = cell.row;
-      node.x = (cell.column - (columns - 1) / 2) * gridGap;
-      node.y = (cell.row - (rows - 1) / 2) * gridGap;
-    });
-  }
-
-  function buildTree(paths) {
-    const pages = paths
-      .filter(path => path.toLowerCase().endsWith("/index.html"))
-      .map(path => path.slice(0, -11))
-      .filter(Boolean);
-
-    const entries = [{ path: "", label: "ABYSSAL BAR", depth: 0, parent: -1 }];
-    pages.sort((a, b) => {
-      const depthA = a.split("/").length;
-      const depthB = b.split("/").length;
-      return depthA - depthB || a.localeCompare(b);
-    });
-
-    for (const folder of pages) {
-      const parts = folder.split("/");
-      entries.push({
-        path: folder,
-        label: parts[parts.length - 1],
-        depth: parts.length,
-        parent: 0
-      });
-    }
-
-    const byPath = new Map(entries.map((node, index) => [node.path, index]));
-    entries.forEach((node, index) => {
-      if (index === 0) return;
-      let parent = node.path.includes("/")
-        ? node.path.slice(0, node.path.lastIndexOf("/"))
-        : "";
-      while (parent && !byPath.has(parent)) {
-        parent = parent.includes("/")
-          ? parent.slice(0, parent.lastIndexOf("/"))
-          : "";
-      }
-      node.parent = byPath.has(parent) ? byPath.get(parent) : 0;
-    });
-
-    nodes = entries.map(node => ({
-      ...node,
-      x: 0,
-      y: 0,
-      radius: 4,
-      screenX: 0,
-      screenY: 0
-    }));
-    edges = entries.slice(1).map((node, index) => [node.parent, index + 1]);
-    placeGrid();
-
-    selected = 0;
-    nameBox.textContent = nodes[0].label;
-    camera = { x: nodes[0].x, y: nodes[0].y };
-    cameraTarget = { x: nodes[0].x, y: nodes[0].y };
-  }
-
-  async function load() {
-    try {
-      const response = await fetch(api, {
-        headers: { Accept: "application/vnd.github+json" },
-        cache: "no-cache"
-      });
-      if (!response.ok) throw new Error("Repository tree unavailable");
-      const data = await response.json();
-      if (data.truncated) throw new Error("Repository tree was incomplete");
-      const paths = (data.tree || [])
-        .filter(item => item.type === "blob")
-        .map(item => item.path);
-      buildTree(paths);
-      status.textContent = (nodes.length - 1) + " PAGES FOUND · DRAG TO MOVE · PINCH TO ZOOM";
-    } catch (error) {
-      buildTree([]);
-      status.textContent = "PAGE MAP UNAVAILABLE · SHOWING HOME";
-    }
-  }
-
-  function screenPoint(node) {
-    return {
-      x: width / 2 + (node.x - camera.x) * zoom,
-      y: height / 2 + (node.y - camera.y) * zoom
-    };
-  }
-
-  function nearest(x, y) {
-    let best = 0;
-    let bestDistance = Infinity;
-    nodes.forEach((node, index) => {
-      const point = screenPoint(node);
-      const distance = Math.hypot(point.x - x, point.y - y);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = index;
-      }
-    });
-    return { index: best, distance: bestDistance };
-  }
-
-  function nearestTarget(x, y) {
-    let best = 0;
-    let bestDistance = Infinity;
-    nodes.forEach((node, index) => {
-      const pointX = width / 2 + (node.x - cameraTarget.x) * zoomTarget;
-      const pointY = height / 2 + (node.y - cameraTarget.y) * zoomTarget;
-      const distance = Math.hypot(pointX - x, pointY - y);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = index;
-      }
-    });
-    return { index: best, distance: bestDistance };
-  }
-
-  function select(index) {
-    if (!nodes[index]) return;
-    selected = index;
-    nameBox.textContent = nodes[index].label;
-  }
-
-  function focusNode(index) {
-    if (!nodes[index]) return;
-    select(index);
-    cameraTarget.x = nodes[index].x;
-    cameraTarget.y = nodes[index].y;
-  }
-
-  function openNode(index) {
-    const node = nodes[index];
-    if (!node || !node.path) return;
-    const target = "./" + encodeURI(node.path) + "/";
-    window.location.href = target;
-  }
-
-  function beginPull(index, point) {
-    gesture = {
-      type: "pull",
-      index,
-      start: point,
-      point,
-      distance: 0
-    };
-  }
-
-  function pointerDown(event) {
-    if (finished) return;
-    event.preventDefault();
-    canvas.setPointerCapture(event.pointerId);
-    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-
-    if (activePointers.size === 2) {
-      const pair = Array.from(activePointers.values());
-      gesture = {
-        type: "pinch",
-        startDistance: Math.max(1, Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y)),
-        startZoom: zoomTarget
-      };
-      return;
-    }
-    if (activePointers.size !== 1) return;
-
-    const point = { x: event.clientX, y: event.clientY };
-    const hit = nearest(point.x, point.y);
-    const selectedPoint = nodes[selected] ? screenPoint(nodes[selected]) : null;
-    const selectedIsCentered = selectedPoint &&
-      Math.hypot(selectedPoint.x - width / 2, selectedPoint.y - height / 2) < 26;
-
-    if (hit.index === selected && selectedIsCentered && hit.distance < 28) {
-      beginPull(selected, point);
-    } else {
-      gesture = {
-        type: "pending",
-        start: point,
-        last: point,
-        hitIndex: hit.distance < 25 ? hit.index : -1,
-        moved: false
-      };
-    }
-  }
-
-  function pointerMove(event) {
-    if (!activePointers.has(event.pointerId)) return;
-    event.preventDefault();
-    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-
-    if (activePointers.size >= 2 && gesture && gesture.type === "pinch") {
-      const pair = Array.from(activePointers.values());
-      const midpoint = {
-        x: (pair[0].x + pair[1].x) / 2,
-        y: (pair[0].y + pair[1].y) / 2
-      };
-      const distance = Math.max(1, Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y));
-      const anchorWorldX = (midpoint.x - width / 2) / zoomTarget + cameraTarget.x;
-      const anchorWorldY = (midpoint.y - height / 2) / zoomTarget + cameraTarget.y;
-      zoomTarget = clamp(gesture.startZoom * distance / gesture.startDistance, 0.55, 2.8);
-      cameraTarget.x = anchorWorldX - (midpoint.x - width / 2) / zoomTarget;
-      cameraTarget.y = anchorWorldY - (midpoint.y - height / 2) / zoomTarget;
-      return;
-    }
-
-    if (!gesture || activePointers.size !== 1) return;
-    const point = { x: event.clientX, y: event.clientY };
-
-    if (gesture.type === "pull") {
-      gesture.point = point;
-      gesture.distance = Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y);
-      const unlockDistance = Math.hypot(width, height) * 0.46;
-      if (gesture.distance > unlockDistance && !finished) {
-        finished = true;
-        message.classList.add("show");
-      }
-      return;
-    }
-
-    if (gesture.type === "pending") {
-      const movement = Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y);
-      if (movement > 7) {
-        gesture.type = "pan";
-        gesture.moved = true;
-      }
-    }
-
-    if (gesture.type === "pan") {
-      const dx = point.x - gesture.last.x;
-      const dy = point.y - gesture.last.y;
-      cameraTarget.x -= dx / zoomTarget;
-      cameraTarget.y -= dy / zoomTarget;
-      gesture.last = point;
-      gesture.moved = true;
-    }
-  }
-
-  function pointerUp(event, cancelled = false) {
-    if (!activePointers.has(event.pointerId)) return;
-    activePointers.delete(event.pointerId);
-
-    if (activePointers.size > 0) {
-      if (gesture && gesture.type !== "pinch") gesture = null;
-      return;
-    }
-    if (!gesture) return;
-
-    const finishedGesture = gesture;
-    gesture = null;
-    if (cancelled || finished) return;
-
-    if (finishedGesture.type === "pull") {
-      if (finishedGesture.distance < 9) openNode(finishedGesture.index);
-      return;
-    }
-
-    if (finishedGesture.type === "pending") {
-      if (finishedGesture.hitIndex >= 0) {
-        const index = finishedGesture.hitIndex;
-        const point = screenPoint(nodes[index]);
-        const centered = Math.hypot(point.x - width / 2, point.y - height / 2) < 26;
-        if (index === selected && centered) openNode(index);
-        else focusNode(index);
-      } else {
-        focusNode(nearest(width / 2, height / 2).index);
-      }
-      return;
-    }
-
-    if (finishedGesture.type === "pan" || finishedGesture.type === "pinch") {
-      focusNode(nearestTarget(width / 2, height / 2).index);
-    }
-  }
-
-  canvas.addEventListener("pointerdown", pointerDown);
-  canvas.addEventListener("pointermove", pointerMove);
-  canvas.addEventListener("pointerup", event => pointerUp(event));
-  canvas.addEventListener("pointercancel", event => pointerUp(event, true));
-  canvas.addEventListener("lostpointercapture", event => pointerUp(event, true));
-
-  canvas.addEventListener("wheel", event => {
-    event.preventDefault();
-    const anchorX = (event.clientX - width / 2) / zoomTarget + cameraTarget.x;
-    const anchorY = (event.clientY - height / 2) / zoomTarget + cameraTarget.y;
-    zoomTarget = clamp(zoomTarget * Math.exp(-event.deltaY * 0.0012), 0.55, 2.8);
-    cameraTarget.x = anchorX - (event.clientX - width / 2) / zoomTarget;
-    cameraTarget.y = anchorY - (event.clientY - height / 2) / zoomTarget;
-  }, { passive: false });
-
-  function changeZoom(amount) {
-    zoomTarget = clamp(zoomTarget * amount, 0.55, 2.8);
-  }
-  zoomIn.addEventListener("pointerdown", event => event.stopPropagation());
-  zoomOut.addEventListener("pointerdown", event => event.stopPropagation());
-  zoomIn.addEventListener("click", () => changeZoom(1.2));
-  zoomOut.addEventListener("click", () => changeZoom(1 / 1.2));
-
-  function draw(time) {
-    const dt = Math.min((time - previousFrame) / 1000 || 0.016, 0.05);
-    previousFrame = time;
-    const smooth = 1 - Math.exp(-dt * 9);
-    camera.x = lerp(camera.x, cameraTarget.x, smooth);
-    camera.y = lerp(camera.y, cameraTarget.y, smooth);
-    zoom = lerp(zoom, zoomTarget, smooth);
-
-    const background = ctx.createLinearGradient(0, 0, 0, height);
-    background.addColorStop(0, "#ffffff");
-    background.addColorStop(0.48, "#f7f7f7");
-    background.addColorStop(1, "#e9e9e9");
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, width, height);
-
-    if (!gesture || gesture.type === "pan" || gesture.type === "pending") {
-      select(nearest(width / 2, height / 2).index);
-    }
-
-    nodes.forEach(node => {
-      const point = screenPoint(node);
-      node.screenX = point.x;
-      node.screenY = point.y;
-      const distance = Math.hypot(point.x - width / 2, point.y - height / 2);
-      const proximity = clamp(1 - distance / (gridGap * zoom * 1.35), 0, 1);
-      const targetRadius = 3.7 + Math.pow(proximity, 1.55) * 8.2;
-      node.radius = lerp(node.radius, targetRadius, 1 - Math.exp(-dt * 13));
-    });
-
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(0,0,0,0.72)";
-    edges.forEach(edge => {
-      const a = nodes[edge[0]];
-      const b = nodes[edge[1]];
-      if (!a || !b) return;
-      ctx.beginPath();
-      ctx.moveTo(a.screenX, a.screenY);
-      ctx.lineTo(b.screenX, b.screenY);
-      ctx.stroke();
-    });
-
-    nodes.forEach(node => {
-      ctx.beginPath();
-      ctx.arc(node.screenX, node.screenY, node.radius, 0, Math.PI * 2);
-      ctx.fillStyle = "#000";
-      ctx.fill();
-    });
-
-    if (gesture && gesture.type === "pull" && nodes[gesture.index]) {
-      const node = nodes[gesture.index];
-      const distance = gesture.distance;
-      const strength = clamp(distance / 240, 0, 1);
-      const radius = 10 + distance * 1.72;
-      const centerX = node.screenX;
-      const centerY = node.screenY;
-      const wobbleAmount = 0.025 + strength * 0.14;
-      const points = 88;
-
-      ctx.beginPath();
-      for (let i = 0; i <= points; i++) {
-        const angle = i / points * Math.PI * 2;
-        const wobble = 1
-          + wobbleAmount * Math.sin(angle * 7 + time * 0.014)
-          + wobbleAmount * 0.62 * Math.sin(angle * 11 - time * 0.011)
-          + wobbleAmount * 0.35 * Math.sin(angle * 17 + time * 0.019);
-        const x = centerX + Math.cos(angle) * radius * wobble;
-        const y = centerY + Math.sin(angle) * radius * wobble;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.fillStyle = "#000";
-      ctx.fill();
-
-      if (distance > 9) {
-        ctx.beginPath();
-        ctx.moveTo(centerX, centerY);
-        ctx.lineTo(gesture.point.x, gesture.point.y);
-        ctx.lineWidth = Math.max(1, 2.5 * (1 - strength * 0.4));
-        ctx.strokeStyle = "#000";
-        ctx.stroke();
-      }
-    }
-
-    requestAnimationFrame(draw);
-  }
-
-  resize();
-  load();
-  requestAnimationFrame(draw);
-})();
-</script>
+    <section class="bar-stage" aria-label="ASCII art bar table">
+      <a class="microphone-link" href="./SOL/" aria-label="Open SOL live transcription">
+        <pre aria-hidden="true">      .---.
+     /     \
+    |  ...  |
+    |       |
+     \_____/
+        |
+        |
+      __|__</pre>
+      </a>
+      <pre class="bar-art" aria-hidden="true">             _____________________________________________
+          __/____________________________________________/|
+         /_____________________________________________/ |
+         |                                             |  |
+         |                                             |  |
+         |_____________________________________________| /
+         |_____________________________________________|/</pre>
+    </section>
+  </main>
 </body>
 </html>
