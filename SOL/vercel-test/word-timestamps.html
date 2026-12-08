@@ -58,11 +58,24 @@ $("load").addEventListener("click",async()=>{
  if(loading||mic)return;loading=true;$("load").disabled=true;status("Importing Moonshine…");
  try{
   const api=await import(url);
-  status("Loading MediumStreaming with word_timestamps enabled…");
-  transcriber=await api.Transcriber.load({
-   language:"en",
+  status("Reading the official MediumStreaming model manifest…");
+  const module=await api.loadMoonshineModule();
+  const manifest=JSON.parse(module.sttDependencies("en",String(api.ModelArch.MediumStreaming),false));
+  const files={};
+  for(const group of manifest.groups||[]){
+   for(const file of group.files||[]){
+    files[file.name]=file.url||group.base_url.replace(/\\/+$/,"")+"/"+file.name;
+   }
+  }
+  const attentionFile="decoder_kv_with_attention.ort";
+  const streamingGroup=(manifest.groups||[]).find(group=>(group.files||[]).some(file=>file.name==="decoder_kv.ort"));
+  if(!streamingGroup)throw new Error("The model manifest did not contain the MediumStreaming decoder.");
+  files[attentionFile]=streamingGroup.base_url.replace(/\\/+$/,"")+"/"+attentionFile;
+  status("Loading the streaming model plus its word-alignment decoder…");
+  transcriber=await api.Transcriber.loadFromUrls(files,{
    modelArch:api.ModelArch.MediumStreaming,
-   options:{word_timestamps:"true"}
+   options:{word_timestamps:"true"},
+   onProgress:(loaded,total,file)=>status("Downloading "+file+" · "+(total?Math.round(loaded/total*100)+"%":"working"))
   });
   mic=new api.MicTranscriber().useTranscriber(transcriber)
    .addListener({
