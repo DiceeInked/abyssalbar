@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050508">
+<title>SOL word timestamp test</title>
+<style>
+:root{color-scheme:dark;background:#050508;color:#f5f5f7;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{max-width:46rem;margin:0 auto;padding:24px 18px}
+h1{color:#00ffc8}button{font:inherit;padding:14px 18px;border:1px solid #00ffc8;border-radius:10px;background:#00ffc8;color:#00150f;font-weight:700;margin:4px 4px 4px 0}
+button:disabled{opacity:.45}#status{padding:12px 0;color:#c4c4cc;overflow-wrap:anywhere}
+#transcript{padding:14px;border:1px solid #34343c;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:70px}
+.word{display:inline-block;margin:3px;padding:5px 7px;border:1px solid #3b3b45;border-radius:7px}
+.word small{display:block;color:#00ffc8;font-size:12px}
+li{margin:.45rem 0;overflow-wrap:anywhere}.pass{color:#00ffc8}.fail{color:#ff8585}
+</style>
+</head>
+<body>
+<h1>SOL word timing test</h1>
+<p>This test opts into Moonshine's word timestamps and reports each recognized word with its start time, end time, and confidence.</p>
+<ul>
+<li>Cross-origin isolated: <b id="isolated"></b></li>
+<li>Package: <b>@moonshine-ai/moonshine-wasm 0.1.6</b></li>
+<li>Model: <b>MediumStreaming</b></li>
+<li>Option: <code>word_timestamps=true</code></li>
+</ul>
+<p id="status" role="status" aria-live="polite">Ready. Load the timestamp-enabled model first.</p>
+<button id="load">Load timestamp model</button>
+<button id="start" disabled>Start microphone</button>
+<button id="stop" disabled>Stop and finalize</button>
+<h2>Recognized text</h2><div id="transcript">Your recognized words will appear here.</div>
+<h2>Word timings</h2><div id="words">No timing data yet.</div>
+<p id="summary"></p>
+<script type="module">
+const $=id=>document.getElementById(id);
+$("isolated").textContent=String(crossOriginIsolated);
+const url="https://cdn.jsdelivr.net/npm/@moonshine-ai/moonshine-wasm@0.1.6/dist/index.js";
+let mic=null,transcriber=null,loading=false,lines=new Map(),wordCount=0;
+function status(s){$("status").textContent=s}
+function render(){
+ const ordered=[...lines.values()].sort((a,b)=>a.startTime-b.startTime);
+ $("transcript").textContent=ordered.map(x=>x.text).join(" ")||"Listening…";
+ const words=ordered.flatMap(x=>x.words||[]);
+ wordCount=words.length;
+ $("words").replaceChildren(...words.map(w=>{
+  const el=document.createElement("span");el.className="word";
+  el.append(document.createTextNode(w.text));
+  const small=document.createElement("small");
+  small.textContent=Number(w.start).toFixed(2)+"s → "+Number(w.end).toFixed(2)+"s · "+Math.round(Number(w.confidence)*100)+"%";
+  el.append(small);return el;
+ }));
+ if(!words.length)$("words").textContent="No word timestamps have been returned yet.";
+ $("summary").textContent="Completed lines: "+ordered.length+" · Timed words: "+wordCount;
+}
+function cleanup(){try{mic?.close()}catch(_){}try{transcriber?.close()}catch(_){}mic=null;transcriber=null;}
+$("load").addEventListener("click",async()=>{
+ if(loading||mic)return;loading=true;$("load").disabled=true;status("Importing Moonshine…");
+ try{
+  const api=await import(url);
+  status("Loading MediumStreaming with word_timestamps enabled…");
+  transcriber=await api.Transcriber.load({
+   language:"en",
+   modelArch:api.ModelArch.MediumStreaming,
+   options:{word_timestamps:"true"}
+  });
+  mic=new api.MicTranscriber().useTranscriber(transcriber)
+   .addListener({
+    onLineUpdated:event=>{const line=event.line;lines.set(line.id,line);render();},
+    onLineCompleted:event=>{const line=event.line;lines.set(line.id,line);render();},
+    onError:event=>status("Transcription error: "+event.error.message)
+   })
+   .onProgress((fraction,file,bytes)=>status("Loading "+file+" · "+(bytes?.total?Math.round(fraction*100)+"%":"preparing")));
+  await mic.load();
+  $("start").disabled=false;
+  status("Timestamp-enabled model loaded. Start the microphone and speak 2–3 sentences with short pauses.");
+ }catch(e){status("MODEL LOAD FAILED: "+(e?.message||String(e)));cleanup();$("load").disabled=false;}
+ finally{loading=false;}
+});
+$("start").addEventListener("click",async()=>{
+ if(!mic)return;$("start").disabled=true;status("Requesting microphone…");
+ try{await mic.start();$("stop").disabled=false;status("Listening. Speak naturally, then tap Stop and finalize.");}
+ catch(e){status("MICROPHONE FAILED: "+(e?.message||String(e)));$("start").disabled=false;}
+});
+$("stop").addEventListener("click",async()=>{
+ if(!mic)return;$("stop").disabled=true;status("Stopping and finalizing the last words…");
+ try{
+  await mic.stop();render();
+  if(wordCount>0)status("SUCCESS: Moonshine returned "+wordCount+" word timestamps.");
+  else status("Transcription completed, but no word timestamps were returned. See the details below.");
+  $("start").disabled=true;
+ }catch(e){status("FINALIZATION FAILED: "+(e?.message||String(e)));}
+});
+window.addEventListener("pagehide",cleanup);
+</script>
+</body>
+</html>
