@@ -19,7 +19,7 @@ These results prove the tested browser/hosting combinations. They do **not** mea
 
 The Vercel project is named `sol-vercel-compatibility-test` and is associated with the `DiceeInked/abyssalbar` repository. It is a preview/compatibility project, not a production release.
 
-The project previously attempted builds with a Root Directory of `SOL/vercel-test`, but that folder is not present on the current branch. Those deployments failed before building the application. The project Root Directory is being corrected to `SOL`, and `SOL/vercel.json` holds the required cross-origin isolation headers. The next branch deployment must complete successfully before the current preview is considered deployable.
+The project previously attempted builds with a Root Directory of `SOL/vercel-test`, but that folder is not present on the current branch. Those deployments failed before building the application. The project Root Directory has been set to `SOL`, and `SOL/vercel.json` holds the required cross-origin isolation headers. A fresh preview build is being checked against those settings. The next branch deployment must complete successfully before the current preview is considered deployable.
 
 ## Current application state
 
@@ -33,7 +33,7 @@ The project previously attempted builds with a Root Directory of `SOL/vercel-tes
 
 The processor supports the initial `bold`, `italic`, and `underline` commands. It recognizes `SOL` and the speech-recognition variant `SOUL`, case-insensitively, and tolerates dotted trigger spelling and punctuation-only tokens between trigger and command. It preserves original source timing references and the command-word reference needed for the later echo substitution.
 
-The GitHub Actions workflow `.github/workflows/sol-tests.yml` checks JavaScript syntax and runs the deterministic Node.js tests. A passing run establishes that the tested module and test suite pass on the GitHub runner. It does not establish that the main page integrates the processor or works end-to-end on iPhone.
+The GitHub Actions workflow `.github/workflows/sol-tests.yml` checks the transcript processor's syntax, parses the inline JavaScript in `SOL/index.html`, validates `SOL/vercel.json`, and runs the deterministic Node.js tests. A passing run establishes that the tested module and test suite pass on the GitHub runner. It does not establish that the main page integrates the processor or works end-to-end on iPhone.
 
 ## Not implemented yet
 

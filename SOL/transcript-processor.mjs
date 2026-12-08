@@ -7,21 +7,20 @@
  */
 
 const COMMAND_NAMES = new Set(["bold", "italic", "underline"]);
-const HAS_WORD_CHARACTER = /[\\p{L}\\p{N}]/u;
-const EDGE_NON_WORD_CHARACTERS = /^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]+$/gu;
-const PUNCTUATION_ONLY = /^[\\s\\p{P}]+$/u;
-const CLOSING_PUNCTUATION = /^[,.;:!?%…،؛؟)\\]}»”’"']/u;
-const OPENING_PUNCTUATION = /[(\\[{"'«“‘]$/u;
+const HAS_WORD_CHARACTER = /[\p{L}\p{N}]/u;
+const EDGE_NON_WORD_CHARACTERS = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
+const CLOSING_PUNCTUATION = new Set(Array.from(",.;:!?%…،؛؟)]}»”’\"'"));
+const OPENING_PUNCTUATION = new Set(Array.from("([{\\\"'«“‘"));
 
 function normalizeCommandToken(text) {
   return text.replace(EDGE_NON_WORD_CHARACTERS, "").toLocaleLowerCase("en-US");
 }
 
 function normalizeTriggerToken(text) {
-  return text
-    .normalize("NFKC")
-    .toLocaleLowerCase("en-US")
-    .replace(/[\\s.,!?;:()[\\]{}"'“”‘’…—-]/gu, "");
+  const ignoredCharacters = new Set(Array.from(".,!?;:()[]{}\\\"'“”‘’…—-"));
+  return Array.from(text.normalize("NFKC").toLocaleLowerCase("en-US"))
+    .filter(character => !/\s/u.test(character) && !ignoredCharacters.has(character))
+    .join("");
 }
 
 function isTriggerToken(text) {
@@ -30,7 +29,7 @@ function isTriggerToken(text) {
 }
 
 function isPunctuationOnlyToken(text) {
-  return PUNCTUATION_ONLY.test(text);
+  return Array.from(text).every(character => /\s/u.test(character) || /\p{P}/u.test(character));
 }
 
 function hasSpokenWord(text) {
@@ -86,7 +85,8 @@ export function joinTimedWords(words) {
     const current = word.text;
     if (!text) {
       text = current;
-    } else if (CLOSING_PUNCTUATION.test(current) || OPENING_PUNCTUATION.test(previous)) {
+    } else if (CLOSING_PUNCTUATION.has(Array.from(current)[0]) ||
+               OPENING_PUNCTUATION.has(Array.from(previous).at(-1))) {
       text += current;
     } else {
       text += " " + current;

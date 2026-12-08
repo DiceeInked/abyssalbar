@@ -36,10 +36,10 @@ jobs:
             import { readFileSync } from "node:fs";
             import { Script } from "node:vm";
             const html = readFileSync("SOL/index.html", "utf8");
-            const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+            const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
             if (scripts.length === 0) throw new Error("No inline script found in SOL/index.html");
             for (const [index, match] of scripts.entries()) {
-              if (match[1].trim()) new Script(match[1], { filename: `SOL/index.html:inline-${index + 1}` });
+              if (match[1].trim()) new Script(match[1], { filename: "SOL/index.html:inline-" + (index + 1) });
             }
             JSON.parse(readFileSync("SOL/vercel.json", "utf8"));
           '
