@@ -38,6 +38,9 @@ button:active:not(:disabled){transform:scale(.985)}
 #resultScreen{display:none}
 #resultScreen h1{margin-bottom:10px}
 #resultText{max-height:52svh;overflow:auto;margin:18px 0 0;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:17px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+#errorBox{display:none;margin:0 0 18px;padding:12px 14px;border:1px solid #63383d;border-radius:10px;background:#1b1013;color:#f2c9ce;font-size:12px}
+#errorCode{display:block;margin-bottom:3px;color:#ff9aa6;font-weight:750;letter-spacing:.08em}
+#errorMessage{display:block;color:#d8b9bd;overflow-wrap:anywhere}
 footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:center}
 @media(min-width:600px){.shell{padding-left:28px;padding-right:28px}main{margin:auto 0}.transcript{min-height:260px}}
 </style>
@@ -51,6 +54,7 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   </header>
 
   <main>
+    <div id="errorBox" role="alert" aria-live="assertive"><strong id="errorCode"></strong><span id="errorMessage"></span></div>
     <section class="screen" id="recordScreen">
       <h1>Live transcription</h1>
       <p id="status" role="status" aria-live="polite">Press Start and speak.</p>
@@ -87,6 +91,9 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
 
   const MOONSHINE_URL = "https://cdn.jsdelivr.net/npm/@moonshine-ai/moonshine-wasm/dist/index.js";
 
+  const errorBox = document.getElementById("errorBox");
+  const errorCode = document.getElementById("errorCode");
+  const errorMessage = document.getElementById("errorMessage");
   const startButton = document.getElementById("startButton");
   const stopButton = document.getElementById("stopButton");
   const liveTranscript = document.getElementById("liveTranscript");
@@ -109,9 +116,32 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   let committedLines = [];
   let partialLine = "";
   let finalTranscript = "";
+  let currentStage = "idle";
 
   function setStatus(message) {
     status.textContent = message;
+  }
+
+  function clearError() {
+    errorBox.style.display = "none";
+    errorCode.textContent = "";
+    errorMessage.textContent = "";
+  }
+
+  function showError(code, message, error) {
+    console.error("SOL error " + code, error || message);
+    errorCode.textContent = code;
+    const technical = error && error.message ? " Details: " + error.message : "";
+    errorMessage.textContent = message + technical;
+    errorBox.style.display = "block";
+  }
+
+  function withTimeout(promise, milliseconds, message) {
+    let timeoutId;
+    const timeout = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error(message)), milliseconds);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
   }
 
   function showLoadingProgress() {
@@ -194,6 +224,8 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     if (recording || starting) return;
 
     starting = true;
+    clearError();
+    currentStage = "module";
     committedLines = [];
     partialLine = "";
     finalTranscript = "";
@@ -205,8 +237,13 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     showLoadingProgress();
 
     try {
-      const { MicTranscriber, ModelArch } = await import(MOONSHINE_URL);
+      const { MicTranscriber, ModelArch } = await withTimeout(
+        import(MOONSHINE_URL),
+        45000,
+        "The speech engine module took too long to load."
+      );
 
+      currentStage = "model";
       mic = new MicTranscriber()
         .modelArch(ModelArch.MediumStreaming)
         .onText((text) => {
@@ -224,8 +261,13 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
           setStatus("Loading speech model…");
         });
 
-      await mic.load();
+      await withTimeout(
+        mic.load(),
+        180000,
+        "The speech model did not finish loading within 3 minutes."
+      );
       hideLoadingProgress();
+      currentStage = "microphone";
       setStatus("Starting microphone…");
       await mic.start();
 
@@ -242,7 +284,16 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
       hideLoadingProgress();
       startButton.disabled = false;
       stopButton.disabled = true;
-      setStatus(error?.message || "Could not start transcription. Please try again.");
+      const code = currentStage === "module" ? "SOL-001" : currentStage === "model" ? "SOL-002" : "SOL-003";
+      const message = currentStage === "module"
+        ? "SOL could not load its speech engine. Check your connection and reload the page."
+        : currentStage === "model"
+          ? "SOL could not download or prepare the speech model. Check your connection and try again."
+          : error?.name === "NotAllowedError"
+            ? "Microphone access was blocked. Allow microphone access for this site, then try again."
+            : "SOL could not start the microphone. Check microphone access and try again.";
+      showError(code, message, error);
+      setStatus("Transcription could not start.");
     }
   }
 
@@ -255,6 +306,7 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
 
     const activeMic = mic;
     mic = null;
+    currentStage = "stopping";
 
     try {
       await activeMic.stop();
@@ -263,7 +315,8 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
       showResults();
     } catch (error) {
       try { await activeMic.close(); } catch (_) {}
-      setStatus(error?.message || "Could not finish the transcript.");
+      showError("SOL-004", "SOL could not finish the recording cleanly. The transcript captured so far is still shown.", error);
+      setStatus("Recording stopped with an error.");
       finalTranscript = getTranscript();
       showResults();
     } finally {
@@ -271,6 +324,14 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
       stopButton.disabled = true;
     }
   }
+
+  window.addEventListener("error", (event) => {
+    showError("SOL-999", "An unexpected page error occurred. Reload SOL and try again.", event.error || new Error(event.message || "Unknown page error"));
+  });
+
+  window.addEventListener("unhandledrejection", (event) => {
+    showError("SOL-999", "An unexpected background error occurred. Reload SOL and try again.", event.reason instanceof Error ? event.reason : new Error(String(event.reason)));
+  });
 
   startButton.addEventListener("click", start);
   stopButton.addEventListener("click", stop);
@@ -292,6 +353,8 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   });
 
   againButton.addEventListener("click", () => {
+    clearError();
+    currentStage = "idle";
     committedLines = [];
     partialLine = "";
     finalTranscript = "";
