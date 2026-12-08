@@ -246,6 +246,7 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
 
       const params = new URLSearchParams({
         sample_rate: String(audioContext.sampleRate),
+        encoding: "pcm_s16le",
         speech_model: MODEL,
         token
       });
