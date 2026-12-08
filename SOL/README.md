@@ -277,36 +277,27 @@ Known prototype limitations:
 The current prototype is an early working foundation, not the completed SOL experience. The next major engineering step is choosing and integrating transcription and text-to-speech services with word-level timing that can feed the same export timeline.
 
 
-## 13. Focused live-transcription milestone
+## 13. Current prototype status
 
-The first prototype has been simplified to focus on one feature: live cloud transcription.
+The current SOL page is a minimal visual prototype with a live-transcription layout. The transcription connection is **not implemented**.
 
-### Current interface
+Abyssal Bar is hosted as a static GitHub Pages site. GitHub Pages publishes static files and does not run server-side application code. It can serve the SOL interface, but it cannot safely keep a private speech-provider API key or mint short-lived streaming tokens.
 
-- One recording screen with a live transcript, **Start**, and **Stop**.
-- Pressing **Stop** moves to a separate results screen.
-- The results screen offers a plain-text transcript download and a button to record again.
-- No animation, voice settings, formatting commands, text-to-speech, or video rendering are included in this milestone.
+The previous experimental Supabase token endpoint was added by mistake and is not part of this project's architecture. No SOL page should depend on Supabase or Vercel.
 
-### Cloud transcription
+### Choices for live transcription
 
-The page streams microphone audio to AssemblyAI's real-time transcription service. It does not use the browser's built-in `SpeechRecognition` API.
+1. **Keep the project entirely on GitHub Pages:** Use a browser speech-recognition feature when available. This has browser/device compatibility and quality limitations, especially on iPhone Safari, so it must be tested on the target phone and cannot be promised as universally reliable.
+2. **Use a higher-quality external cloud transcription service:** A private server-side component is required to protect the provider key and issue short-lived tokens. GitHub Pages alone cannot provide that component. The owner would need to explicitly approve a separate hosting service before one is introduced.
 
-- Model: `assemblyai-stt-3-7-realtime`
-- Browser audio is captured with an AudioWorklet and sent as short PCM audio chunks.
-- A Supabase Edge Function mints short-lived streaming tokens. The private AssemblyAI API key stays in the backend and must never be added to the webpage or GitHub.
-- The token endpoint is source-controlled at `supabase/functions/sol-transcription-token/index.ts`.
-- The Edge Function is configured for the GitHub Pages origin `https://diceeinked.github.io` and local preview origins.
-- The backend applies a basic per-IP token-request limit and caps individual sessions at ten minutes.
+Do not embed a private provider API key in `SOL/index.html`, commit it to GitHub, or ask the project owner to paste it into chat.
 
-### Required service setup
+### Current milestone boundary
 
-The live cloud connection is not usable until the project owner adds an `ASSEMBLYAI_API_KEY` secret in the Supabase Edge Function secrets settings:
+The next implementation decision must be made before claiming that live transcription works. Keep the desired user flow minimal:
 
-`https://supabase.com/dashboard/project/eqdpeczsgihajsjhiwus/functions/secrets`
+- One screen with a live transcript and **Start** and **Stop** buttons.
+- Pressing **Stop** opens a results screen.
+- The results screen offers a transcript download.
 
-Never paste this key into chat, commit it to GitHub, or place it in browser JavaScript. Audio is transmitted to AssemblyAI for transcription while the recording session is open. The service is usage-metered, so the account owner should review current pricing and approve usage before enabling it.
-
-### Scope boundary
-
-The download in this milestone is a `.txt` transcript. It is not the final SOL video. Video rendering, synthetic narration, the processed voice echo, formatting commands, and pause editing are intentionally postponed until the live transcription path works reliably.
+Do not add themes, voice controls, video rendering, spoken formatting commands, or extra editor controls during this milestone.
