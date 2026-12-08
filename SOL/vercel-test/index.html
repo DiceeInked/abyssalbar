@@ -21,7 +21,7 @@
   <p>This isolated page checks whether the deployed origin enables browser cross-origin isolation and shared WebAssembly memory.</p>
   <ul id="results"><li class="pending">Running browser checks…</li></ul>
   <script>
-    (() => {
+    (async () => {
       const results = document.getElementById("results");
       const checks = [];
       const add = (name, ok, detail) => checks.push({ name, ok, detail });
@@ -39,6 +39,16 @@
       }
       add("Shared WebAssembly memory", sharedMemory, memoryDetail);
       add("WebAssembly available", typeof WebAssembly !== "undefined", typeof WebAssembly);
+      try {
+        const response = await fetch(location.href, { cache: "no-store" });
+        const coop = response.headers.get("cross-origin-opener-policy");
+        const coep = response.headers.get("cross-origin-embedder-policy");
+        add("COOP response header", coop === "same-origin", coop || "Missing");
+        add("COEP response header", coep === "require-corp", coep || "Missing");
+        add("Test page HTTP response", response.ok, "HTTP " + response.status);
+      } catch (error) {
+        add("Response header inspection", false, error && error.message ? error.message : String(error));
+      }
       results.replaceChildren(...checks.map(check => {
         const item = document.createElement("li");
         item.className = check.ok ? "pass" : "fail";
@@ -47,7 +57,7 @@
       }));
       const summary = document.createElement("p");
       summary.textContent = checks.every(check => check.ok)
-        ? "All browser capability checks passed. This does not yet prove the full Moonshine build works."
+        ? "All hosting and browser capability checks passed. This does not yet prove the full Moonshine build works."
         : "One or more checks failed. Inspect the response headers and browser support before proceeding.";
       results.after(summary);
       const details = document.createElement("p");
