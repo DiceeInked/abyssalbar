@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { joinTimedWords, processTimedWords } from "../transcript-processor.mjs";
+import { joinTimedWords, needsSpaceBetweenTimedWords, processTimedWords } from "../transcript-processor.mjs";
 
 function timed(text, start, end, confidence = 0.95) {
   return { text, start, end, confidence };
@@ -153,4 +153,11 @@ test("invalid word arrays and invalid timestamps are rejected", () => {
 test("the parser preserves input order instead of silently sorting timestamps", () => {
   const result = processTimedWords([timed("second", 2, 2.4), timed("first", 0, 0.4)]);
   assert.deepEqual(result.words.map(word => word.text), ["second", "first"]);
+});
+
+
+test("timed-word spacing helper matches punctuation joining rules", () => {
+  assert.equal(needsSpaceBetweenTimedWords("hello", "world"), true);
+  assert.equal(needsSpaceBetweenTimedWords("hello", ","), false);
+  assert.equal(needsSpaceBetweenTimedWords("(", "hello"), false);
 });

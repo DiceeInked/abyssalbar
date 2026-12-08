@@ -77,6 +77,14 @@ function makeFormatting() {
 }
 
 /** Join recognized word tokens without inserting spaces before closing punctuation. */
+/** Whether two tokens need a visible space between them. */
+export function needsSpaceBetweenTimedWords(previousText, currentText) {
+  if (!previousText || !currentText) return false;
+  return !(CLOSING_PUNCTUATION.has(Array.from(currentText)[0]) ||
+           OPENING_PUNCTUATION.has(Array.from(previousText).at(-1)));
+}
+
+/** Join recognized word tokens without inserting spaces before closing punctuation. */
 export function joinTimedWords(words) {
   let text = "";
   let previous = "";
@@ -85,11 +93,10 @@ export function joinTimedWords(words) {
     const current = word.text;
     if (!text) {
       text = current;
-    } else if (CLOSING_PUNCTUATION.has(Array.from(current)[0]) ||
-               OPENING_PUNCTUATION.has(Array.from(previous).at(-1))) {
-      text += current;
-    } else {
+    } else if (needsSpaceBetweenTimedWords(previous, current)) {
       text += " " + current;
+    } else {
+      text += current;
     }
     previous = current;
   }

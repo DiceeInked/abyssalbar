@@ -77,7 +77,7 @@ The current package declarations expose:
 
 The implementation must retain word timestamps rather than only storing the final plain-text transcript. These timestamps are needed for pause analysis, command location, and text timing.
 
-Important: the current `index.html` only uses `onText` and `onLine`; it does not currently retain the detailed word timing data.
+The main page now retains completed `TranscriptLine` objects from `onLine`, including each line's `words` array. The app combines completed-line words before processing so a formatting command can cross a line boundary. It validates that timed tokens cover the full final transcript and preserves the untouched transcript if timing coverage is incomplete. This integration still needs an iPhone retest.
 
 ### 3.3 Transcript processing
 
@@ -202,7 +202,7 @@ The current SIMD build's minimum compatibility baseline is iOS 16.4 Safari or ne
 
 ## 6. Automated testing strategy
 
-The dependency-free Node.js test runner and SOL GitHub Actions workflow now exist. The current suite covers deterministic transcript processing only; it does not yet prove recording, live transcription integration, TTS, browser UI, audio processing, or video export.
+The dependency-free Node.js test runner and SOL GitHub Actions workflow cover the transcript processor and completed-line timing adapter. They do not prove iPhone command processing, original-audio capture, TTS, audio mixing, browser video rendering, or export.
 
 ### Unit tests
 - Command parser: punctuation, capitalization policy, unknown commands, missing preceding word, and command removal.
@@ -265,7 +265,7 @@ Verified from the repository and the recent compatibility tests:
 - `SOL/moonshine/BUILD-INFO.txt` identifies the bundled package as Moonshine v0.1.6, SIMD-enabled and single-threaded.
 - The main page does not yet preserve a separate original-audio recording/PCM stream or store detailed word-level `WordTiming` records.
 - The page does not yet integrate the transcript processor, TTS, command-substituted processed echo, pause processing, animated rendering, or video export.
-- `SOL/transcript-processor.mjs` is the single deterministic transcript-processing module. Its tests cover SOL/SOUL alias recognition, case and punctuation handling, command removal, word formatting metadata, original source timings, and input validation.
+- `SOL/transcript-processor.mjs` is the deterministic command processor. `SOL/transcript-session.mjs` adapts completed Moonshine lines into one timed-word sequence and safely falls back to the original transcript if timing coverage is incomplete. Tests cover command parsing, line-boundary commands, timing preservation, and fallback behavior.
 - `.github/workflows/sol-tests.yml` runs JavaScript syntax checks and the SOL Node.js unit tests on relevant pushes and pull requests.
 - `.github/workflows/build-sol-single-threaded.yml` is a separate package-build workflow. It is not the SOL regression suite and should not be mistaken for proof that the app has switched to multithreaded WASM.
 - Separate Vercel compatibility pages have been tested successfully by the project owner on iPhone for response headers/shared WebAssembly memory, multithreaded Moonshine transcription, and word-level timestamps. Those results remain separate from the main page's implementation.

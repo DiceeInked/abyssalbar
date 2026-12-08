@@ -114,8 +114,11 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   let starting = false;
   let recording = false;
   let committedLines = [];
+  let completedLines = [];
   let partialLine = "";
   let finalTranscript = "";
+  let transcriptTools = null;
+  let finalProcessing = null;
   let currentStage = "idle";
 
   function setStatus(message) {
@@ -197,12 +200,54 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     liveTranscript.classList.toggle("placeholder", !text);
   }
 
+  function renderFormattedWords(words) {
+    resultText.replaceChildren();
+    let previousWord = null;
+
+    for (const word of words) {
+      if (previousWord &&
+          transcriptTools.needsSpaceBetweenTimedWords(previousWord.text, word.text)) {
+        resultText.appendChild(document.createTextNode(" "));
+      }
+
+      const span = document.createElement("span");
+      span.textContent = word.text;
+      if (word.formatting?.bold) span.style.fontWeight = "750";
+      if (word.formatting?.italic) span.style.fontStyle = "italic";
+      if (word.formatting?.underline) span.style.textDecoration = "underline";
+      resultText.appendChild(span);
+      previousWord = word;
+    }
+  }
+
   function showResults() {
-    finalTranscript = getTranscript();
-    resultText.textContent = finalTranscript || "No speech was transcribed. Please try again.";
-    resultStatus.textContent = finalTranscript
-      ? "Your transcript is ready to download."
-      : "No transcript was returned.";
+    try {
+      finalProcessing = transcriptTools
+        ? transcriptTools.processCompletedTranscriptLines(completedLines, getTranscript())
+        : null;
+    } catch (error) {
+      console.error("SOL transcript processing:", error);
+      finalProcessing = null;
+    }
+
+    finalTranscript = finalProcessing?.transcriptText ?? getTranscript();
+    if (finalTranscript && finalProcessing?.timingsAvailable) {
+      renderFormattedWords(finalProcessing.words);
+    } else {
+      resultText.textContent = finalTranscript || "No speech was transcribed. Please try again.";
+    }
+
+    if (!finalTranscript) {
+      resultStatus.textContent = "No transcript was returned.";
+    } else if (finalProcessing?.timingsAvailable) {
+      const commandCount = finalProcessing.commands.length;
+      resultStatus.textContent = commandCount
+        ? "Applied " + commandCount + " spoken formatting command" + (commandCount === 1 ? "." : "s.")
+        : "Word-level timings were retained. No SOL formatting commands were detected.";
+    } else {
+      resultStatus.textContent = "Word-level timings were incomplete, so SOL kept the transcript unchanged.";
+    }
+
     downloadButton.disabled = !finalTranscript;
     recordScreen.style.display = "none";
     resultScreen.style.display = "block";
@@ -231,8 +276,10 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     clearError();
     currentStage = "module";
     committedLines = [];
+    completedLines = [];
     partialLine = "";
     finalTranscript = "";
+    finalProcessing = null;
     renderTranscript();
 
     startButton.disabled = true;
@@ -241,11 +288,16 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     showLoadingProgress();
 
     try {
-      const { MicTranscriber, ModelArch } = await withTimeout(
-        import(MOONSHINE_URL),
+      const [moonshineModule, transcriptModule] = await withTimeout(
+        Promise.all([
+          import(MOONSHINE_URL),
+          import("./transcript-session.mjs")
+        ]),
         45000,
-        "The speech engine module took too long to load."
+        "The speech engine modules took too long to load."
       );
+      const { MicTranscriber, ModelArch } = moonshineModule;
+      transcriptTools = transcriptModule;
 
       currentStage = "model";
       mic = new MicTranscriber()
@@ -255,6 +307,7 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
           renderTranscript();
         })
         .onLine((line) => {
+          if (line && typeof line === "object") completedLines.push(line);
           const text = String(line?.text || "").trim();
           if (text) committedLines.push(text);
           partialLine = "";
@@ -360,8 +413,10 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     clearError();
     currentStage = "idle";
     committedLines = [];
+    completedLines = [];
     partialLine = "";
     finalTranscript = "";
+    finalProcessing = null;
     resultText.textContent = "";
     resultScreen.style.display = "none";
     recordScreen.style.display = "block";

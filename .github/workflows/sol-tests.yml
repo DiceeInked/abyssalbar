@@ -32,6 +32,7 @@ jobs:
       - name: Check JavaScript syntax and Vercel config
         run: |
           node --check SOL/transcript-processor.mjs
+          node --check SOL/transcript-session.mjs
           node --input-type=module -e '
             import { readFileSync } from "node:fs";
             import { Script } from "node:vm";
