@@ -1,7 +1,7 @@
 # SOL
 
 **Project specification and implementation notes**  
-**Status:** Prototype under development (first browser implementation added)  
+**Status:** Minimal live-transcription prototype under development  
 **Project location:** `SOL/` in the Abyssal Bar repository  
 **Name:** SOL is a working name.
 
@@ -275,3 +275,38 @@ Known prototype limitations:
 - The browser-native voice list depends on the voices installed on the device and does not yet provide a dedicated customizable robotic voice.
 
 The current prototype is an early working foundation, not the completed SOL experience. The next major engineering step is choosing and integrating transcription and text-to-speech services with word-level timing that can feed the same export timeline.
+
+
+## 13. Focused live-transcription milestone
+
+The first prototype has been simplified to focus on one feature: live cloud transcription.
+
+### Current interface
+
+- One recording screen with a live transcript, **Start**, and **Stop**.
+- Pressing **Stop** moves to a separate results screen.
+- The results screen offers a plain-text transcript download and a button to record again.
+- No animation, voice settings, formatting commands, text-to-speech, or video rendering are included in this milestone.
+
+### Cloud transcription
+
+The page streams microphone audio to AssemblyAI's real-time transcription service. It does not use the browser's built-in `SpeechRecognition` API.
+
+- Model: `assemblyai-stt-3-7-realtime`
+- Browser audio is captured with an AudioWorklet and sent as short PCM audio chunks.
+- A Supabase Edge Function mints short-lived streaming tokens. The private AssemblyAI API key stays in the backend and must never be added to the webpage or GitHub.
+- The token endpoint is source-controlled at `supabase/functions/sol-transcription-token/index.ts`.
+- The Edge Function is configured for the GitHub Pages origin `https://diceeinked.github.io` and local preview origins.
+- The backend applies a basic per-IP token-request limit and caps individual sessions at ten minutes.
+
+### Required service setup
+
+The live cloud connection is not usable until the project owner adds an `ASSEMBLYAI_API_KEY` secret in the Supabase Edge Function secrets settings:
+
+`https://supabase.com/dashboard/project/eqdpeczsgihajsjhiwus/functions/secrets`
+
+Never paste this key into chat, commit it to GitHub, or place it in browser JavaScript. Audio is transmitted to AssemblyAI for transcription while the recording session is open. The service is usage-metered, so the account owner should review current pricing and approve usage before enabling it.
+
+### Scope boundary
+
+The download in this milestone is a `.txt` transcript. It is not the final SOL video. Video rendering, synthetic narration, the processed voice echo, formatting commands, and pause editing are intentionally postponed until the live transcription path works reliably.
