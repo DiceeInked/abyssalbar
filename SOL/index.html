@@ -3,851 +3,401 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#030309">
-<meta name="description" content="SOL turns spoken words into a minimal, animated text video.">
+<meta name="theme-color" content="#050508">
+<meta name="description" content="SOL live speech transcription.">
 <title>SOL | Abyssal Bar</title>
 <style>
-:root{color-scheme:dark;--bg:#030309;--panel:rgba(12,12,24,.78);--line:rgba(255,255,255,.12);--text:#f7f7fb;--muted:#9292a6;--accent:#00ffc8;--indigo:#17112f;--safe-bottom:env(safe-area-inset-bottom,0px)}
+:root{color-scheme:dark;--bg:#050508;--fg:#f5f5f7;--muted:#92929b;--line:#25252b;--accent:#00ffc8}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{width:100%;min-height:100%;margin:0;background:var(--bg)}
-body{min-height:100svh;overflow-x:hidden;color:var(--text);font:15px/1.5 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
-button,input,select,textarea{font:inherit}
-button{color:inherit;cursor:pointer}
-button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-#ambient{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
-.shell{position:relative;z-index:1;width:min(820px,100%);min-height:100svh;margin:0 auto;padding:calc(18px + env(safe-area-inset-top,0px)) 19px calc(28px + var(--safe-bottom));display:flex;flex-direction:column}
-.topbar{display:flex;align-items:center;justify-content:space-between;gap:14px}
-.back{display:inline-flex;align-items:center;gap:8px;color:#c8c8d4;text-decoration:none;font-size:12px;letter-spacing:.03em}
-.back svg{width:16px;height:16px}
-.brand{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:750;letter-spacing:.24em}
-.brand-mark{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px rgba(0,255,200,.45)}
-.version{color:#77778b;font-size:9px;letter-spacing:.17em;text-transform:uppercase}
-.intro{margin:clamp(36px,8vh,74px) auto 24px;text-align:center;width:100%}
-.kicker{margin:0 0 13px;color:#aaa9c2;font-size:10px;font-weight:650;letter-spacing:.23em;text-transform:uppercase}
-h1{margin:0;font-size:clamp(34px,8vw,62px);line-height:1.03;font-weight:570;letter-spacing:-.055em}
-.intro-copy{max-width:410px;margin:16px auto 0;color:#a5a4b8;font-size:13px;line-height:1.65}
-.studio{width:100%;margin:0 auto;display:grid;gap:14px}
-.preview-card{position:relative;min-height:clamp(230px,37vh,360px);display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden;padding:32px 21px;border:1px solid rgba(255,255,255,.11);border-radius:22px;background:linear-gradient(150deg,rgba(8,8,18,.76),rgba(13,10,31,.66));box-shadow:0 18px 70px rgba(0,0,0,.19);isolation:isolate}
-.preview-card:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 115%,rgba(77,51,152,.16),transparent 58%)}
-.preview-label{position:absolute;top:17px;left:18px;color:#77778d;font-size:9px;letter-spacing:.19em;text-transform:uppercase}
-.preview-state{position:absolute;top:16px;right:17px;display:flex;align-items:center;gap:7px;color:#85859a;font-size:9px;letter-spacing:.13em;text-transform:uppercase}
-.state-dot{width:6px;height:6px;border-radius:50%;background:#58586b}
-.preview-state.live .state-dot{background:#ff596a;box-shadow:0 0 11px rgba(255,89,106,.7);animation:blink 1.15s infinite}
-@keyframes blink{50%{opacity:.35}}
-#previewText{max-width:630px;width:100%;margin:auto;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;font-size:clamp(22px,5.4vw,36px);line-height:1.35;font-weight:450;letter-spacing:-.035em;text-shadow:0 2px 25px rgba(0,0,0,.32)}
-#previewText .bold{font-weight:750}
-#previewText .italic{font-style:italic}
-#previewText .underline{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:5px}
-.placeholder{color:#c5c3d4}
-.preview-foot{position:absolute;bottom:15px;left:18px;right:18px;display:flex;justify-content:space-between;gap:12px;color:#77778b;font-size:9px;letter-spacing:.08em}
-.transcript-panel,.voice-panel,.result-panel{border:1px solid var(--line);border-radius:18px;background:var(--panel);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding:17px}
-.panel-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px}
-.panel-title{font-size:10px;font-weight:700;letter-spacing:.17em;text-transform:uppercase;color:#c9c8d7}
-.panel-note{font-size:10px;color:#85849a}
-#transcript{display:block;width:100%;min-height:104px;max-height:245px;resize:vertical;border:0;background:transparent;color:#f0eff8;padding:4px 1px 0;font:14px/1.7 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;outline:none;user-select:text;-webkit-user-select:text}
-#transcript::placeholder{color:#69697d}
-.helper{margin:9px 0 0;color:#818095;font-size:10px;line-height:1.55}
-.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.action{min-height:52px;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:rgba(255,255,255,.055);display:flex;align-items:center;justify-content:center;gap:9px;font-size:12px;font-weight:650;transition:transform .16s,border-color .16s,background .16s}
-.action:active{transform:scale(.985)}
-.action svg{width:17px;height:17px}
-.action.primary{background:var(--accent);border-color:var(--accent);color:#001a14}
-.action.primary.recording{background:#ff596a;border-color:#ff596a;color:#26060b}
-.action:disabled{opacity:.36;cursor:not-allowed;transform:none}
-.full{grid-column:1/-1}
-.statusline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 3px;color:#85849a;font-size:10px}
-#status{display:flex;align-items:center;gap:8px;min-width:0}
-#status:before{content:"";width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#737387}
-#status.good:before{background:var(--accent);box-shadow:0 0 8px rgba(0,255,200,.5)}
-#status.warn:before{background:#ffbf69}
-#timer{font-variant-numeric:tabular-nums;letter-spacing:.08em}
-.voice-panel{display:grid;gap:12px}
-.voice-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}
-.voice-row label{color:#bcbaca;font-size:11px}
-select{max-width:100%;min-width:0;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:#10101c;color:#e9e8f2;padding:9px 28px 9px 10px;font-size:11px}
-.voice-bottom{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px}
-.rate-control{display:flex;align-items:center;gap:10px;color:#9695aa;font-size:10px}
-input[type=range]{width:100%;max-width:170px;accent-color:var(--accent)}
-.small-button{min-height:37px;padding:0 13px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(255,255,255,.04);font-size:10px;color:#dedde9}
-#exportMessage{margin:0;color:#9998ad;font-size:10px;line-height:1.55}
-.result-panel{display:none;gap:12px}
-.result-panel.show{display:grid}
-#resultVideo{width:100%;max-height:65vh;aspect-ratio:9/16;object-fit:contain;border-radius:12px;background:#000}
-.download{display:flex;align-items:center;justify-content:center;gap:8px;min-height:45px;border-radius:11px;background:#f5f4fa;color:#101018;text-decoration:none;font-weight:700;font-size:12px}
-#exportCanvas{position:fixed;width:1px;height:1px;left:-10px;top:-10px;opacity:0;pointer-events:none}
-.footer{margin:auto auto 0;padding-top:28px;text-align:center;color:#666579;font-size:9px;letter-spacing:.12em;text-transform:uppercase}
-.hidden{display:none!important}
-@media(min-width:700px){.shell{padding-left:30px;padding-right:30px}.studio{gap:16px}.preview-card{min-height:340px}.transcript-panel,.voice-panel,.result-panel{padding:20px}.action{min-height:56px}}
-@media(max-width:390px){.shell{padding-left:14px;padding-right:14px}.preview-card{min-height:220px;padding:28px 15px}.transcript-panel,.voice-panel,.result-panel{padding:14px}.panel-note{font-size:9px}.controls{gap:8px}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+html,body{min-height:100%;margin:0;background:var(--bg)}
+body{min-height:100svh;color:var(--fg);font:16px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+button,a{font:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.shell{width:min(680px,100%);min-height:100svh;margin:0 auto;padding:calc(18px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;min-height:32px}
+.back{color:var(--muted);text-decoration:none;font-size:12px}
+.brand{font-size:12px;font-weight:750;letter-spacing:.24em}
+header .spacer{width:70px}
+main{width:100%;margin:auto 0}
+.screen{width:100%}
+h1{margin:0 0 26px;font-size:clamp(28px,7vw,40px);font-weight:560;letter-spacing:-.045em}
+#status{min-height:24px;margin:0 0 12px;color:var(--muted);font-size:12px}
+.transcript{min-height:210px;max-height:48svh;overflow:auto;padding:17px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:18px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.placeholder{color:#777780}
+.actions{display:flex;gap:10px;margin-top:20px}
+button{min-height:50px;padding:0 22px;border:1px solid var(--line);border-radius:11px;background:#111116;color:var(--fg);font-size:13px;font-weight:650}
+button.primary{border-color:var(--accent);background:var(--accent);color:#001a14}
+button:disabled{opacity:.35;cursor:not-allowed}
+button:active:not(:disabled){transform:scale(.985)}
+#resultScreen{display:none}
+#resultScreen h1{margin-bottom:10px}
+#resultText{max-height:52svh;overflow:auto;margin:18px 0 0;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:17px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:center}
+@media(min-width:600px){.shell{padding-left:28px;padding-right:28px}main{margin:auto 0}.transcript{min-height:260px}}
 </style>
 </head>
 <body>
-<canvas id="ambient" aria-hidden="true"></canvas>
-<main class="shell">
-  <header class="topbar">
-    <a class="back" href="../" aria-label="Back to Abyssal Bar">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-      <span>ABYSSAL BAR</span>
-    </a>
-    <div class="brand"><span class="brand-mark"></span><span>SOL</span></div>
-    <span class="version">Prototype 0.1</span>
+<div class="shell">
+  <header>
+    <a class="back" href="../">← Abyssal Bar</a>
+    <div class="brand">SOL</div>
+    <div class="spacer" aria-hidden="true"></div>
   </header>
 
-  <section class="intro">
-    <p class="kicker">Speech into composition</p>
-    <h1>Say it.<br>Shape it.</h1>
-    <p class="intro-copy">Speak naturally. SOL turns your words into a text-led video with a little atmosphere.</p>
-  </section>
-
-  <section class="studio" aria-label="SOL recording studio">
-    <div class="preview-card">
-      <span class="preview-label">Live composition</span>
-      <span class="preview-state" id="previewState"><i class="state-dot"></i><span id="previewStateText">STANDBY</span></span>
-      <div id="previewText" aria-live="polite"><span class="placeholder">Your words will appear here.</span></div>
-      <div class="preview-foot"><span>BLACK / INDIGO · AUDIO REACTIVE</span><span id="wordCount">0 WORDS</span></div>
-    </div>
-
-    <div class="transcript-panel">
-      <div class="panel-top">
-        <span class="panel-title">Transcript</span>
-        <span class="panel-note" id="transcriptMode">Waiting for recording</span>
+  <main>
+    <section class="screen" id="recordScreen">
+      <h1>Live transcription</h1>
+      <p id="status" role="status" aria-live="polite">Press Start and speak.</p>
+      <div class="transcript" id="liveTranscript" aria-live="polite"><span class="placeholder">Your words will appear here.</span></div>
+      <div class="actions">
+        <button class="primary" id="startButton" type="button">Start</button>
+        <button id="stopButton" type="button" disabled>Stop</button>
       </div>
-      <textarea id="transcript" spellcheck="true" autocapitalize="sentences" placeholder="Your transcript will appear here. You can also type or correct it after recording."></textarea>
-      <p class="helper">Commands: say “SOL underline”, “SOL bold”, or “SOL italic” to format the word immediately before the command.</p>
-    </div>
+    </section>
 
-    <div class="controls">
-      <button class="action primary" id="recordButton" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>
-        <span>Start recording</span>
-      </button>
-      <button class="action" id="finishButton" type="button" disabled>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
-        <span>Finish</span>
-      </button>
-      <button class="action" id="resetButton" type="button" disabled>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-        <span>New recording</span>
-      </button>
-      <button class="action" id="exportButton" type="button" disabled>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 17v3h14v-3"/></svg>
-        <span>Export video</span>
-      </button>
-    </div>
+    <section class="screen" id="resultScreen">
+      <h1>Transcript ready</h1>
+      <p id="resultStatus" style="margin:0;color:var(--muted);font-size:12px">Your recording has been transcribed.</p>
+      <div id="resultText"></div>
+      <div class="actions">
+        <button class="primary" id="downloadButton" type="button">Download transcript</button>
+        <button id="againButton" type="button">Record again</button>
+      </div>
+    </section>
+  </main>
 
-    <div class="statusline">
-      <span id="status">Ready when you are</span>
-      <span id="timer">00:00</span>
-    </div>
-
-    <div class="voice-panel">
-      <div class="panel-top">
-        <span class="panel-title">Synthetic voice preview</span>
-        <span class="panel-note">Device voices</span>
-      </div>
-      <div class="voice-row">
-        <label for="voiceSelect">Voice</label>
-        <select id="voiceSelect" aria-label="Synthetic voice">
-          <option value="">Default device voice</option>
-        </select>
-      </div>
-      <div class="voice-bottom">
-        <label class="rate-control" for="voiceRate"><span>Rate</span><input id="voiceRate" type="range" min="0.72" max="1.12" step="0.02" value="0.88"><span id="rateValue">0.88×</span></label>
-        <button class="small-button" id="previewVoiceButton" type="button" disabled>Hear preview</button>
-      </div>
-      <p class="helper">This uses voices provided by your device for a local preview. It is not yet embedded in the exported video.</p>
-    </div>
-
-    <div class="result-panel" id="resultPanel">
-      <div class="panel-top">
-        <span class="panel-title">Your video</span>
-        <span class="panel-note" id="resultFormat">Ready</span>
-      </div>
-      <video id="resultVideo" controls playsinline></video>
-      <a class="download" id="downloadLink" href="#" download="sol-prototype-video">Download video</a>
-      <p id="exportMessage">Prototype export uses your processed recording as temporary audio. Synthetic narration will be added to exported videos in a later audio-engine step.</p>
-    </div>
-  </section>
-  <footer class="footer">Abyssal Bar · SOL</footer>
-</main>
-<canvas id="exportCanvas" width="720" height="1280" aria-hidden="true"></canvas>
+  <footer>Audio is sent to a cloud transcription service while recording.</footer>
+</div>
 
 <script>
-(function(){
+(() => {
   "use strict";
 
-  const $ = id => document.getElementById(id);
-  const ambient = $("ambient");
-  const ambientCtx = ambient.getContext("2d");
-  const previewText = $("previewText");
-  const transcript = $("transcript");
-  const status = $("status");
-  const timer = $("timer");
-  const recordButton = $("recordButton");
-  const finishButton = $("finishButton");
-  const resetButton = $("resetButton");
-  const exportButton = $("exportButton");
-  const previewVoiceButton = $("previewVoiceButton");
-  const voiceSelect = $("voiceSelect");
-  const voiceRate = $("voiceRate");
-  const rateValue = $("rateValue");
-  const previewState = $("previewState");
-  const previewStateText = $("previewStateText");
-  const transcriptMode = $("transcriptMode");
-  const wordCount = $("wordCount");
-  const resultPanel = $("resultPanel");
-  const resultVideo = $("resultVideo");
-  const downloadLink = $("downloadLink");
-  const resultFormat = $("resultFormat");
-  const exportCanvas = $("exportCanvas");
+  const TOKEN_URL = "https://eqdpeczsgihajsjhiwus.supabase.co/functions/v1/sol-transcription-token";
+  const MODEL = "assemblyai-stt-3-7-realtime";
 
-  let mediaStream = null;
-  let mediaRecorder = null;
-  let recordedBlob = null;
-  let recordedChunks = [];
+  const startButton = document.getElementById("startButton");
+  const stopButton = document.getElementById("stopButton");
+  const liveTranscript = document.getElementById("liveTranscript");
+  const status = document.getElementById("status");
+  const recordScreen = document.getElementById("recordScreen");
+  const resultScreen = document.getElementById("resultScreen");
+  const resultText = document.getElementById("resultText");
+  const resultStatus = document.getElementById("resultStatus");
+  const downloadButton = document.getElementById("downloadButton");
+  const againButton = document.getElementById("againButton");
+
+  let stream = null;
+  let audioContext = null;
+  let sourceNode = null;
+  let captureNode = null;
+  let muteNode = null;
+  let socket = null;
+  let turns = new Map();
   let recording = false;
-  let recordingStartedAt = 0;
-  let timerHandle = null;
-  let recognition = null;
-  let recognitionSupported = false;
-  let recognitionShouldRun = false;
-  let recognitionRestartTimer = null;
-  let recognitionStarting = false;
-  let finalSegments = new Map();
-  let archivedSegments = [];
-  let interimSegments = new Map();
-  let liveAudioContext = null;
-  let liveAnalyser = null;
-  let liveSource = null;
-  let liveEnergy = 0;
-  let smoothEnergy = 0;
-  let animationFrame = 0;
-  let exportUrl = null;
-  let currentExportRecorder = null;
-  let voices = [];
-  let previousFrame = 0;
+  let stopping = false;
+  let sessionReady = false;
+  let beginResolve = null;
+  let beginReject = null;
+  let terminationResolve = null;
+  let flushResolve = null;
+  let nextTurnOrder = 0;
+  let finalTranscript = "";
 
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-
-  function resizeAmbient(){
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.7);
-    ambient.width = Math.round(window.innerWidth * ratio);
-    ambient.height = Math.round(window.innerHeight * ratio);
-    ambientCtx.setTransform(ratio,0,0,ratio,0,0);
-  }
-
-  function drawVortex(ctx, width, height, time, energy){
-    const gradient = ctx.createLinearGradient(0,0,0,height);
-    gradient.addColorStop(0,"#020204");
-    gradient.addColorStop(.38,"#04040b");
-    gradient.addColorStop(.68,"#080817");
-    gradient.addColorStop(1,"#100a25");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0,0,width,height);
-
-    const cx = width * (.51 + Math.sin(time * .00012) * .025);
-    const cy = height * .86;
-    const glow = ctx.createRadialGradient(cx,cy,0,cx,cy,width*.68);
-    const brightness = .07 + energy*.21;
-    glow.addColorStop(0,"rgba(93,67,174," + brightness + ")");
-    glow.addColorStop(.36,"rgba(49,35,111," + (.12+energy*.1) + ")");
-    glow.addColorStop(1,"rgba(20,13,47,0)");
-    ctx.globalCompositeOperation = "screen";
-    ctx.fillStyle = glow;
-    ctx.fillRect(0,height*.34,width,height*.66);
-
-    for(let arm=0;arm<3;arm++){
-      ctx.beginPath();
-      const steps = 90;
-      for(let i=0;i<=steps;i++){
-        const p = i/steps;
-        const angle = p*6.6 + time*.00012 + arm*(Math.PI*2/3);
-        const radius = (p*.53 + .035)*width;
-        const wobble = 1 + .075*Math.sin(p*17 + time*.00028 + arm);
-        const x = cx + Math.cos(angle)*radius*wobble;
-        const y = cy + Math.sin(angle)*radius*.48*wobble;
-        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-      }
-      ctx.lineWidth = width*(.012 + energy*.008);
-      ctx.strokeStyle = "rgba(105,82,190," + (.035+energy*.075) + ")";
-      ctx.stroke();
-    }
-    ctx.globalCompositeOperation = "source-over";
-    const shade = ctx.createLinearGradient(0,0,0,height);
-    shade.addColorStop(0,"rgba(0,0,0,0)");
-    shade.addColorStop(.72,"rgba(0,0,0,0)");
-    shade.addColorStop(1,"rgba(0,0,0,.12)");
-    ctx.fillStyle = shade;
-    ctx.fillRect(0,0,width,height);
-  }
-
-  function readLiveEnergy(){
-    if(!liveAnalyser){ liveEnergy *= .9; return liveEnergy; }
-    const data = new Uint8Array(liveAnalyser.fftSize);
-    liveAnalyser.getByteTimeDomainData(data);
-    let sum = 0;
-    for(let i=0;i<data.length;i++){
-      const sample = (data[i]-128)/128;
-      sum += sample*sample;
-    }
-    const rms = Math.sqrt(sum/data.length);
-    liveEnergy = clamp(rms*5,0,1);
-    return liveEnergy;
-  }
-
-  function animate(time){
-    const dt = Math.min((time-previousFrame)/1000 || .016,.05);
-    previousFrame = time;
-    const target = readLiveEnergy();
-    smoothEnergy += (target-smoothEnergy)*(1-Math.exp(-dt*7));
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    drawVortex(ambientCtx,width,height,time,smoothEnergy);
-    animationFrame = requestAnimationFrame(animate);
-  }
-
-  resizeAmbient();
-  window.addEventListener("resize",resizeAmbient);
-  animationFrame = requestAnimationFrame(animate);
-
-  function setStatus(message,kind){
+  function setStatus(message) {
     status.textContent = message;
-    status.className = kind || "";
   }
 
-  function formatTime(seconds){
-    const total = Math.max(0,Math.floor(seconds));
-    return String(Math.floor(total/60)).padStart(2,"0")+":"+String(total%60).padStart(2,"0");
+  function renderTranscript() {
+    const text = Array.from(turns.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([, value]) => value)
+      .filter(Boolean)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    liveTranscript.textContent = text || "Listening…";
+    liveTranscript.classList.toggle("placeholder", !text);
+    return text;
   }
 
-  function currentTranscript(){
-    const values = Array.from(finalSegments.entries()).sort((a,b)=>a[0]-b[0]).map(item=>item[1]);
-    const stable = values.join(" ").replace(/\s+/g," ").trim();
-    const interim = Array.from(interimSegments.values()).join(" ").replace(/\s+/g," ").trim();
-    return [stable,interim].filter(Boolean).join(" ").trim();
-  }
-
-  function transcriptChanged(){
-    if(recording){
-      transcript.value = currentTranscript();
-      transcriptMode.textContent = recognitionSupported ? "Live dictation" : "Recording · type transcript after";
+  function stopAudioCapture() {
+    if (captureNode) {
+      try { captureNode.port.onmessage = null; } catch (_) {}
+      try { captureNode.disconnect(); } catch (_) {}
+      captureNode = null;
     }
-    renderPreview();
-  }
-
-  function parseCommands(text){
-    const pieces = text.trim().split(/\s+/).filter(Boolean).map(value=>({text:value,format:""}));
-    const output = [];
-    const supported = new Set(["underline","bold","italic"]);
-    for(let i=0;i<pieces.length;i++){
-      const token = pieces[i].text;
-      const next = pieces[i+1] ? pieces[i+1].text.replace(/[.,!?;:]+$/g,"").toLowerCase() : "";
-      if(token.replace(/[.,!?;:]+$/g,"").toLowerCase()==="sol" && supported.has(next) && output.length){
-        output[output.length-1].format = next;
-        i++;
-      }else{
-        output.push({text:token,format:""});
-      }
+    if (sourceNode) {
+      try { sourceNode.disconnect(); } catch (_) {}
+      sourceNode = null;
     }
-    return output;
-  }
-
-  function renderPreview(){
-    const value = transcript.value.trim();
-    const tokens = parseCommands(value);
-    previewText.replaceChildren();
-    if(!value){
-      const span = document.createElement("span");
-      span.className = "placeholder";
-      span.textContent = recording ? "Listening..." : "Your words will appear here.";
-      previewText.appendChild(span);
-    }else{
-      tokens.forEach((token,index)=>{
-        const span = document.createElement("span");
-        if(token.format)span.className = token.format;
-        span.textContent = token.text + (index===tokens.length-1 ? "" : " ");
-        previewText.appendChild(span);
-      });
+    if (muteNode) {
+      try { muteNode.disconnect(); } catch (_) {}
+      muteNode = null;
     }
-    wordCount.textContent = tokens.length+" WORD"+(tokens.length===1?"":"S");
-    previewVoiceButton.disabled = !tokens.length || recording;
-    exportButton.disabled = !tokens.length || !recordedBlob || recording;
-  }
-
-  transcript.addEventListener("input",renderPreview);
-
-  function chooseMime(types){
-    if(!window.MediaRecorder || !MediaRecorder.isTypeSupported)return "";
-    return types.find(type=>MediaRecorder.isTypeSupported(type)) || "";
-  }
-
-  function setupRecognition(){
-    const Constructor = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if(!Constructor){
-      recognitionSupported = false;
-      return null;
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
     }
-    recognitionSupported = true;
-    const instance = new Constructor();
-    instance.lang = "en-US";
-    instance.continuous = true;
-    instance.interimResults = true;
-    instance.maxAlternatives = 1;
-
-    instance.onstart = ()=>{
-      recognitionStarting = false;
-      transcriptMode.textContent = "Live dictation";
-    };
-    instance.onresult = event=>{
-      for(let i=event.resultIndex;i<event.results.length;i++){
-        const result = event.results[i];
-        const text = result[0] && result[0].transcript ? result[0].transcript.trim() : "";
-        if(!text)continue;
-        if(result.isFinal){
-          finalSegments.set(i,text);
-          interimSegments.delete(i);
-        }else{
-          interimSegments.set(i,text);
-        }
-      }
-      transcriptChanged();
-    };
-    instance.onerror = event=>{
-      recognitionStarting = false;
-      if(event.error==="not-allowed" || event.error==="service-not-allowed"){
-        recognitionShouldRun = false;
-        transcriptMode.textContent = "Dictation unavailable";
-        setStatus("Mic recording works; type the transcript instead","warn");
-      }else if(event.error!=="no-speech" && event.error!=="aborted"){
-        transcriptMode.textContent = "Dictation interrupted";
-      }
-    };
-    instance.onend = ()=>{
-      recognitionStarting = false;
-      const settled = Array.from(finalSegments.entries()).sort((a,b)=>a[0]-b[0]).map(item=>item[1]).join(" ").trim();
-      if(settled)archivedSegments.push(settled);
-      finalSegments.clear();
-      interimSegments.clear();
-      if(!recording){
-        transcript.value = currentTranscript();
-        renderPreview();
-      }
-      if(recording && recognitionShouldRun){
-        clearTimeout(recognitionRestartTimer);
-        recognitionRestartTimer = setTimeout(startRecognition,450);
-      }
-    };
-    return instance;
-  }
-
-  function startRecognition(){
-    if(!recording || !recognition || recognitionStarting || !recognitionShouldRun)return;
-    try{
-      recognitionStarting = true;
-      recognition.start();
-    }catch(error){
-      recognitionStarting = false;
-      if(error && error.name==="InvalidStateError"){
-        clearTimeout(recognitionRestartTimer);
-        recognitionRestartTimer = setTimeout(startRecognition,700);
-      }else{
-        transcriptMode.textContent = "Use transcript field";
-      }
+    if (audioContext) {
+      const context = audioContext;
+      audioContext = null;
+      context.close().catch(() => {});
     }
   }
 
-  async function startRecording(){
-    if(recording)return;
-    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){
-      setStatus("This browser cannot record audio here","warn");
+  function showResults() {
+    finalTranscript = renderTranscript();
+    resultText.textContent = finalTranscript || "No speech was transcribed. Please try again.";
+    resultStatus.textContent = finalTranscript
+      ? "Your transcript is ready to download."
+      : "No transcript was returned.";
+    recordScreen.style.display = "none";
+    resultScreen.style.display = "block";
+  }
+
+  function handleSocketMessage(event) {
+    let message;
+    try {
+      message = JSON.parse(event.data);
+    } catch (_) {
       return;
     }
-    recordButton.disabled = true;
-    setStatus("Requesting microphone access...");
-    try{
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:false}
-      });
-      recordedChunks = [];
-      recordedBlob = null;
-      finalSegments = new Map();
-      archivedSegments = [];
-      interimSegments = new Map();
-      transcript.value = "";
-      resultPanel.classList.remove("show");
-      if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}
 
-      const audioType = chooseMime(["audio/mp4","audio/webm;codecs=opus","audio/webm"]);
-      mediaRecorder = audioType ? new MediaRecorder(mediaStream,{mimeType:audioType}) : new MediaRecorder(mediaStream);
-      mediaRecorder.ondataavailable = event=>{if(event.data && event.data.size)recordedChunks.push(event.data);};
-      mediaRecorder.onerror = ()=>{
-        setStatus("Recording failed. Try again.","warn");
-        stopRecording(true);
-      };
-      mediaRecorder.onstop = ()=>{
-        const type = mediaRecorder && mediaRecorder.mimeType ? mediaRecorder.mimeType : (recordedChunks[0] && recordedChunks[0].type) || "audio/webm";
-        recordedBlob = new Blob(recordedChunks,{type});
-        mediaStream && mediaStream.getTracks().forEach(track=>track.stop());
-        mediaStream = null;
-        resetButton.disabled = false;
-        exportButton.disabled = !transcript.value.trim();
-        transcriptMode.textContent = recognitionSupported ? "Review and correct the transcript" : "Type or correct your transcript";
-        setStatus("Recording saved in this session","good");
-        renderPreview();
-      };
+    if (message.type === "Begin") {
+      sessionReady = true;
+      recording = true;
+      startButton.disabled = true;
+      stopButton.disabled = false;
+      setStatus("Listening…");
+      if (beginResolve) beginResolve();
+      beginResolve = null;
+      beginReject = null;
+      return;
+    }
+
+    if (message.type === "Turn") {
+      const order = Number.isInteger(message.turn_order) ? message.turn_order : nextTurnOrder++;
+      if (message.transcript) {
+        turns.set(order, message.transcript);
+        renderTranscript();
+      }
+      return;
+    }
+
+    if (message.type === "Termination") {
+      if (terminationResolve) terminationResolve();
+      terminationResolve = null;
+      return;
+    }
+
+    if (message.type === "Error" || message.type === "SessionError") {
+      const detail = message.error || message.message || "The transcription service returned an error.";
+      if (beginReject) beginReject(new Error(detail));
+      else if (!stopping) setStatus(detail);
+    }
+  }
+
+  async function start() {
+    if (recording || socket || stopping) return;
+
+    turns = new Map();
+    nextTurnOrder = 0;
+    finalTranscript = "";
+    sessionReady = false;
+    liveTranscript.textContent = "";
+    liveTranscript.classList.remove("placeholder");
+    startButton.disabled = true;
+    setStatus("Connecting…");
+
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Microphone access is not available. Open SOL in Safari over HTTPS.");
+      }
+      if (!window.AudioWorkletNode || !window.WebSocket) {
+        throw new Error("This browser does not support live audio streaming.");
+      }
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
+      });
 
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if(AudioContextClass){
-        liveAudioContext = new AudioContextClass();
-        await liveAudioContext.resume();
-        liveSource = liveAudioContext.createMediaStreamSource(mediaStream);
-        liveAnalyser = liveAudioContext.createAnalyser();
-        liveAnalyser.fftSize = 512;
-        liveSource.connect(liveAnalyser);
-      }
+      if (!AudioContextClass) throw new Error("Web Audio is not supported in this browser.");
 
-      mediaRecorder.start(500);
-      recording = true;
-      recordingStartedAt = performance.now();
-      recordButton.classList.add("recording");
-      recordButton.querySelector("span").textContent = "Recording";
-      recordButton.disabled = true;
-      finishButton.disabled = false;
-      resetButton.disabled = true;
-      previewState.classList.add("live");
-      previewStateText.textContent = "RECORDING";
-      transcriptMode.textContent = recognitionSupported ? "Starting live dictation..." : "No speech recognition · type after recording";
-      setStatus("Recording your voice","good");
-      timer.textContent = "00:00";
-      timerHandle = setInterval(()=>{
-        timer.textContent = formatTime((performance.now()-recordingStartedAt)/1000);
-      },250);
-
-      recognition = setupRecognition();
-      recognitionShouldRun = !!recognition;
-      if(recognition)startRecognition();
-      renderPreview();
-    }catch(error){
-      if(mediaStream)mediaStream.getTracks().forEach(track=>track.stop());
-      mediaStream = null;
-      recordButton.disabled = false;
-      setStatus(error && error.name==="NotAllowedError" ? "Microphone permission was not granted" : "Could not start recording","warn");
-    }
-  }
-
-  function stopRecognition(){
-    recognitionShouldRun = false;
-    clearTimeout(recognitionRestartTimer);
-    if(recognition){
-      try{recognition.stop();}catch(error){}
-    }
-    recognition = null;
-  }
-
-  function stopRecording(silent){
-    if(!recording)return;
-    recording = false;
-    clearInterval(timerHandle);
-    stopRecognition();
-    if(mediaRecorder && mediaRecorder.state!=="inactive"){
-      try{mediaRecorder.stop();}catch(error){}
-    }
-    if(liveSource){try{liveSource.disconnect();}catch(error){}liveSource=null;}
-    if(liveAudioContext){
-      liveAudioContext.close().catch(()=>{});
-      liveAudioContext=null;
-      liveAnalyser=null;
-    }
-    recordButton.classList.remove("recording");
-    recordButton.querySelector("span").textContent = "Start recording";
-    recordButton.disabled = false;
-    finishButton.disabled = true;
-    previewState.classList.remove("live");
-    previewStateText.textContent = "REVIEW";
-    if(!silent){
-      setStatus("Preparing your recording...");
-      const finalText = currentTranscript();
-      if(finalText && !transcript.value.trim())transcript.value = finalText;
-      renderPreview();
-    }
-  }
-
-  recordButton.addEventListener("click",startRecording);
-  finishButton.addEventListener("click",()=>stopRecording(false));
-
-  resetButton.addEventListener("click",()=>{
-    if(recording)stopRecording(true);
-    recordedBlob = null;
-    recordedChunks = [];
-    transcript.value = "";
-    finalSegments = new Map();
-    interimSegments = new Map();
-    timer.textContent = "00:00";
-    resetButton.disabled = true;
-    exportButton.disabled = true;
-    previewVoiceButton.disabled = true;
-    resultPanel.classList.remove("show");
-    previewStateText.textContent = "STANDBY";
-    transcriptMode.textContent = "Waiting for recording";
-    setStatus("Ready when you are");
-    renderPreview();
-  });
-
-  function populateVoices(){
-    if(!("speechSynthesis" in window))return;
-    voices = window.speechSynthesis.getVoices();
-    const previous = voiceSelect.value;
-    voiceSelect.replaceChildren();
-    const defaultOption = document.createElement("option");
-    defaultOption.value = "";
-    defaultOption.textContent = "Default device voice";
-    voiceSelect.appendChild(defaultOption);
-    voices.forEach((voice,index)=>{
-      const option = document.createElement("option");
-      option.value = String(index);
-      option.textContent = voice.name+" · "+voice.lang;
-      voiceSelect.appendChild(option);
-    });
-    if(previous && Number(previous)<voices.length)voiceSelect.value=previous;
-  }
-  if("speechSynthesis" in window){
-    populateVoices();
-    window.speechSynthesis.addEventListener("voiceschanged",populateVoices);
-  }
-
-  voiceRate.addEventListener("input",()=>{
-    rateValue.textContent = Number(voiceRate.value).toFixed(2)+"×";
-  });
-
-  function cleanTranscript(){
-    return parseCommands(transcript.value).map(token=>token.text).join(" ");
-  }
-
-  previewVoiceButton.addEventListener("click",()=>{
-    if(!("speechSynthesis" in window)){
-      setStatus("Synthetic voice preview is unavailable in this browser","warn");
-      return;
-    }
-    const clean = cleanTranscript();
-    if(!clean)return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(clean);
-    utterance.rate = Number(voiceRate.value);
-    utterance.pitch = .78;
-    utterance.volume = 1;
-    const selected = voiceSelect.value;
-    if(selected!=="" && voices[Number(selected)])utterance.voice=voices[Number(selected)];
-    utterance.onstart=()=>setStatus("Playing synthetic voice preview","good");
-    utterance.onend=()=>setStatus("Voice preview finished","good");
-    utterance.onerror=()=>setStatus("Voice preview could not play","warn");
-    window.speechSynthesis.speak(utterance);
-  });
-
-  function wrapWords(ctx,words,maxWidth,fontSize){
-    ctx.font = "500 "+fontSize+"px Arial, sans-serif";
-    const lines = [];
-    let line = [];
-    let width = 0;
-    words.forEach(word=>{
-      const textWidth = ctx.measureText(word.text+" ").width;
-      if(line.length && width+textWidth>maxWidth){
-        lines.push(line);
-        line=[];
-        width=0;
-      }
-      line.push({word,width:textWidth});
-      width+=textWidth;
-    });
-    if(line.length)lines.push(line);
-    return lines;
-  }
-
-  function drawExportText(ctx,words,visibleCount,width,height,time,totalDuration){
-    const visible = words.slice(0,visibleCount);
-    if(!visible.length)return;
-    let fontSize = 48;
-    let lines = wrapWords(ctx,visible,width*.82,fontSize);
-    while(lines.length>9 && fontSize>30){
-      fontSize -= 3;
-      lines = wrapWords(ctx,visible,width*.84,fontSize);
-    }
-    const lineHeight = fontSize*1.38;
-    const startY = height*.48 - ((lines.length-1)*lineHeight)/2;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    lines.forEach((line,lineIndex)=>{
-      const lineWidth = line.reduce((sum,item)=>sum+item.width,0);
-      let x = (width-lineWidth)/2;
-      const y = startY+lineIndex*lineHeight;
-      line.forEach(item=>{
-        const word = item.word;
-        ctx.font = (word.format==="bold"?"700 ":word.format==="italic"?"italic 500 ":"500 ")+fontSize+"px Arial, sans-serif";
-        ctx.fillStyle = "#fafaff";
-        ctx.fillText(word.text,x,y);
-        if(word.format==="underline"){
-          const textWidth = ctx.measureText(word.text).width;
-          ctx.strokeStyle = "rgba(250,250,255,.95)";
-          ctx.lineWidth = Math.max(1.5,fontSize*.035);
-          ctx.beginPath();
-          ctx.moveTo(x,y+fontSize*.42);
-          ctx.lineTo(x+textWidth,y+fontSize*.42);
-          ctx.stroke();
-        }
-        x += item.width;
-      });
-    });
-  }
-
-  async function makeProcessedAudio(blob){
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if(!AudioContextClass)throw new Error("Audio processing is not available");
-    const decodeContext = new AudioContextClass();
-    try{
-      const arrayBuffer = await blob.arrayBuffer();
-      const decoded = await decodeContext.decodeAudioData(arrayBuffer);
-      const output = decodeContext.createBuffer(decoded.numberOfChannels,decoded.length,decoded.sampleRate);
-      const hold = Math.max(2,Math.round(decoded.sampleRate/12000));
-      const levels = 28;
-      for(let channel=0;channel<decoded.numberOfChannels;channel++){
-        const input = decoded.getChannelData(channel);
-        const target = output.getChannelData(channel);
-        let held = 0;
-        for(let i=0;i<input.length;i++){
-          if(i%hold===0)held=input[i];
-          const quantized = Math.round(clamp(held,-1,1)*(levels/2))/(levels/2);
-          target[i] = quantized*.78;
-        }
-      }
-      return {context:decodeContext,buffer:output};
-    }catch(error){
-      await decodeContext.close();
-      throw error;
-    }
-  }
-
-  async function exportVideo(){
-    if(!recordedBlob || !transcript.value.trim())return;
-    const words = parseCommands(transcript.value);
-    if(!words.length)return;
-    const mimeType = chooseMime([
-      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
-      "video/mp4",
-      "video/webm;codecs=vp9,opus",
-      "video/webm;codecs=vp8,opus",
-      "video/webm"
-    ]);
-    if(!mimeType){
-      setStatus("Video export is not supported in this browser","warn");
-      return;
-    }
-    if(!exportCanvas.captureStream){
-      setStatus("Canvas video export is unavailable in this browser","warn");
-      return;
-    }
-    exportButton.disabled = true;
-    exportButton.querySelector("span").textContent = "Preparing...";
-    setStatus("Preparing the video...");
-    try{
-      const processed = await makeProcessedAudio(recordedBlob);
-      const audioContext = processed.context;
+      audioContext = new AudioContextClass();
       await audioContext.resume();
-      const source = audioContext.createBufferSource();
-      source.buffer = processed.buffer;
-      const band = audioContext.createBiquadFilter();
-      band.type = "lowpass";
-      band.frequency.value = 5100;
-      const gain = audioContext.createGain();
-      gain.gain.value = .66;
-      const destination = audioContext.createMediaStreamDestination();
-      const analyser = audioContext.createAnalyser();
-      analyser.fftSize = 512;
-      source.connect(band);
-      band.connect(analyser);
-      analyser.connect(gain);
-      gain.connect(destination);
+      await audioContext.audioWorklet.addModule("./pcm-worklet.js");
 
-      const exportCtx = exportCanvas.getContext("2d");
-      const width = exportCanvas.width;
-      const height = exportCanvas.height;
-      const duration = processed.buffer.duration;
-      const videoStream = exportCanvas.captureStream(30);
-      destination.stream.getAudioTracks().forEach(track=>videoStream.addTrack(track));
-      const combined = new MediaStream([...videoStream.getVideoTracks(),...destination.stream.getAudioTracks()]);
-      const recorder = new MediaRecorder(combined,{mimeType:mimeType,videoBitsPerSecond:3500000,audioBitsPerSecond:128000});
-      currentExportRecorder = recorder;
-      const chunks = [];
-      recorder.ondataavailable = event=>{if(event.data && event.data.size)chunks.push(event.data);};
-
-      let running = true;
-      const startTime = performance.now();
-      const energyData = new Uint8Array(analyser.fftSize);
-      function renderFrame(now){
-        if(!running)return;
-        analyser.getByteTimeDomainData(energyData);
-        let total=0;
-        for(let i=0;i<energyData.length;i++){
-          const v=(energyData[i]-128)/128;
-          total+=v*v;
-        }
-        const energy=clamp(Math.sqrt(total/energyData.length)*5,0,1);
-        const elapsed=(now-startTime)/1000;
-        drawVortex(exportCtx,width,height,now,energy);
-        const fraction=clamp(elapsed/Math.max(.1,duration),0,1);
-        const visibleCount=Math.min(words.length,Math.max(1,Math.ceil(words.length*fraction)));
-        drawExportText(exportCtx,words,visibleCount,width,height,elapsed,duration);
-        requestAnimationFrame(renderFrame);
-      }
-      renderFrame(performance.now());
-
-      const resultPromise = new Promise((resolve,reject)=>{
-        recorder.onerror=()=>reject(new Error("The browser stopped recording the video"));
-        recorder.onstop=()=>{
-          running=false;
-          const outputType=recorder.mimeType || mimeType;
-          resolve(new Blob(chunks,{type:outputType}));
-        };
+      const tokenResponse = await fetch(TOKEN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
       });
 
-      recorder.start(250);
-      source.onended=()=>{setTimeout(()=>{if(recorder.state!=="inactive")recorder.stop();},250);};
-      source.start(0);
-      setStatus("Rendering video and processed voice","good");
-      resultFormat.textContent = mimeType.includes("mp4") ? "MP4 video" : "WebM video";
-      const outputBlob=await resultPromise;
-      if(!outputBlob.size)throw new Error("The exported video was empty");
-      if(exportUrl)URL.revokeObjectURL(exportUrl);
-      exportUrl=URL.createObjectURL(outputBlob);
-      resultVideo.src=exportUrl;
-      const extension=mimeType.includes("mp4")?"mp4":"webm";
-      downloadLink.href=exportUrl;
-      downloadLink.download="sol-video."+extension;
-      resultPanel.classList.add("show");
-      resultPanel.scrollIntoView({behavior:"smooth",block:"nearest"});
-      setStatus("Video ready to preview or download","good");
-      await audioContext.close();
-      videoStream.getTracks().forEach(track=>track.stop());
-      currentExportRecorder=null;
-    }catch(error){
-      console.error(error);
-      setStatus(error && error.message ? error.message : "Video export failed","warn");
-      if(currentExportRecorder && currentExportRecorder.state!=="inactive"){
-        try{currentExportRecorder.stop();}catch(problem){}
+      if (!tokenResponse.ok) {
+        let explanation = "Could not connect to the transcription service.";
+        try {
+          const data = await tokenResponse.json();
+          if (data.error) explanation = data.error;
+        } catch (_) {}
+        throw new Error(explanation);
       }
-    }finally{
-      exportButton.disabled = !recordedBlob || !transcript.value.trim();
-      exportButton.querySelector("span").textContent = "Export video";
+
+      const { token } = await tokenResponse.json();
+      if (!token) throw new Error("The transcription service did not return a session token.");
+
+      const params = new URLSearchParams({
+        sample_rate: String(audioContext.sampleRate),
+        speech_model: MODEL,
+        token
+      });
+
+      socket = new WebSocket("wss://streaming.assemblyai.com/v3/ws?" + params.toString());
+      socket.binaryType = "arraybuffer";
+      socket.onmessage = handleSocketMessage;
+
+      const beginPromise = new Promise((resolve, reject) => {
+        beginResolve = resolve;
+        beginReject = reject;
+        const timeout = setTimeout(() => reject(new Error("The transcription service did not start in time.")), 15000);
+        const originalResolve = beginResolve;
+        beginResolve = () => { clearTimeout(timeout); originalResolve(); };
+        const originalReject = beginReject;
+        beginReject = error => { clearTimeout(timeout); originalReject(error); };
+      });
+
+      socket.onerror = () => {
+        if (beginReject) beginReject(new Error("Could not connect to the transcription service."));
+      };
+      socket.onclose = event => {
+        sessionReady = false;
+        if (!stopping && recording) {
+          setStatus("The transcription connection closed. Try again.");
+          recording = false;
+          stopAudioCapture();
+          startButton.disabled = false;
+          stopButton.disabled = true;
+          socket = null;
+        }
+      };
+
+      await beginPromise;
+
+      sourceNode = audioContext.createMediaStreamSource(stream);
+      captureNode = new AudioWorkletNode(audioContext, "sol-pcm-capture");
+      muteNode = audioContext.createGain();
+      muteNode.gain.value = 0;
+      sourceNode.connect(captureNode);
+      captureNode.connect(muteNode);
+      muteNode.connect(audioContext.destination);
+
+      captureNode.port.onmessage = event => {
+        const packet = event.data;
+        if (packet.type === "audio" && sessionReady && socket?.readyState === WebSocket.OPEN) {
+          socket.send(packet.buffer);
+        } else if (packet.type === "flushed" && flushResolve) {
+          flushResolve();
+          flushResolve = null;
+        }
+      };
+    } catch (error) {
+      recording = false;
+      stopping = false;
+      sessionReady = false;
+      stopAudioCapture();
+      if (socket) {
+        try { socket.close(); } catch (_) {}
+        socket = null;
+      }
+      startButton.disabled = false;
+      stopButton.disabled = true;
+      setStatus(error?.message || "Something went wrong. Please try again.");
     }
   }
 
-  exportButton.addEventListener("click",exportVideo);
+  async function stop() {
+    if (!sessionReady || stopping) return;
+    stopping = true;
+    recording = false;
+    stopButton.disabled = true;
+    setStatus("Finishing transcript…");
 
-  window.addEventListener("beforeunload",()=>{
-    if(recording)stopRecording(true);
-    if(exportUrl)URL.revokeObjectURL(exportUrl);
+    if (captureNode && socket?.readyState === WebSocket.OPEN) {
+      const flushed = new Promise(resolve => {
+        flushResolve = resolve;
+        setTimeout(() => {
+          if (flushResolve) {
+            flushResolve();
+            flushResolve = null;
+          }
+        }, 500);
+      });
+      captureNode.port.postMessage({ type: "flush" });
+      await flushed;
+    }
+
+    stopAudioCapture();
+    sessionReady = false;
+
+    if (socket?.readyState === WebSocket.OPEN) {
+      const terminated = new Promise(resolve => {
+        terminationResolve = resolve;
+        setTimeout(() => {
+          if (terminationResolve) {
+            terminationResolve();
+            terminationResolve = null;
+          }
+        }, 2200);
+      });
+      socket.send(JSON.stringify({ type: "Terminate" }));
+      await terminated;
+      try { socket.close(); } catch (_) {}
+    }
+
+    socket = null;
+    stopping = false;
+    startButton.disabled = false;
+    stopButton.disabled = true;
+    setStatus("Transcript complete.");
+    showResults();
+  }
+
+  startButton.addEventListener("click", start);
+  stopButton.addEventListener("click", stop);
+
+  downloadButton.addEventListener("click", () => {
+    if (!finalTranscript) return;
+    const blob = new Blob([finalTranscript + "\n"], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "sol-transcript.txt";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
-  renderPreview();
+  againButton.addEventListener("click", () => {
+    turns.clear();
+    finalTranscript = "";
+    resultText.textContent = "";
+    resultScreen.style.display = "none";
+    recordScreen.style.display = "block";
+    liveTranscript.textContent = "Your words will appear here.";
+    liveTranscript.classList.add("placeholder");
+    setStatus("Press Start and speak.");
+  });
+
+  window.addEventListener("pagehide", () => {
+    stopAudioCapture();
+    if (socket) {
+      try { socket.send(JSON.stringify({ type: "Terminate" })); } catch (_) {}
+      try { socket.close(); } catch (_) {}
+    }
+  });
 })();
 </script>
 </body>
