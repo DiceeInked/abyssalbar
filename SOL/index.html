@@ -116,22 +116,33 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
 
   function showLoadingProgress() {
     loadingProgress.hidden = false;
-    progressFill.style.width = "0%";
+    progressFill.style.removeProperty("width");
     progressFill.classList.add("indeterminate");
     progressTrack.removeAttribute("aria-valuenow");
     progressLabel.textContent = "Preparing speech model…";
     progressPercent.textContent = "";
   }
 
-  function updateLoadingProgress(fraction, file) {
+  function updateLoadingProgress(fraction, file, bytes) {
     progressLabel.textContent = file ? "Downloading " + file : "Downloading speech model";
-    if (Number.isFinite(fraction) && fraction >= 0 && fraction <= 1) {
-      const percent = Math.round(fraction * 100);
+
+    let progress = Number(fraction);
+    if ((!Number.isFinite(progress) || progress <= 0) &&
+        bytes && Number.isFinite(Number(bytes.loaded)) &&
+        Number.isFinite(Number(bytes.total)) && Number(bytes.total) > 0) {
+      progress = Number(bytes.loaded) / Number(bytes.total);
+    }
+
+    // Moonshine reports 0 when a file's total size is unknown.
+    // In that case keep the animated, indeterminate bar visible.
+    if (Number.isFinite(progress) && progress > 0 && progress <= 1) {
+      const percent = Math.round(progress * 100);
       progressFill.classList.remove("indeterminate");
       progressFill.style.width = percent + "%";
       progressTrack.setAttribute("aria-valuenow", String(percent));
       progressPercent.textContent = percent + "%";
     } else {
+      progressFill.style.removeProperty("width");
       progressFill.classList.add("indeterminate");
       progressTrack.removeAttribute("aria-valuenow");
       progressPercent.textContent = "";
