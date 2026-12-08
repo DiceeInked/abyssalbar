@@ -288,6 +288,10 @@ SOL is still an early live-transcription prototype, not the completed speech-to-
 - The app's Vercel project root is `SOL/`. `SOL/vercel.json` supplies the COOP and COEP response headers used for cross-origin isolation.
 - Earlier iPhone tests established that Vercel can serve the required headers and that Safari can use SharedArrayBuffer and shared WebAssembly memory. Those checks were performed on separate compatibility pages, not on the finished SOL workflow.
 
+### Latest iPhone verification
+
+The project owner opened the latest Vercel preview on their iPhone, confirmed that the speech model downloaded completely, and confirmed that the main SOL page accurately transcribed their spoken test. This validates the deployed live-transcription milestone. It does not validate the not-yet-implemented video creation pipeline.
+
 ### Current transcription page
 
 - `SOL/index.html` is a single-page live-transcription interface with Start, Stop, and transcript download.

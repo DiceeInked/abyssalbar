@@ -269,7 +269,8 @@ Verified from the repository and the recent compatibility tests:
 - `.github/workflows/sol-tests.yml` runs JavaScript syntax checks and the SOL Node.js unit tests on relevant pushes and pull requests.
 - `.github/workflows/build-sol-single-threaded.yml` is a separate package-build workflow. It is not the SOL regression suite and should not be mistaken for proof that the app has switched to multithreaded WASM.
 - Separate Vercel compatibility pages have been tested successfully by the project owner on iPhone for response headers/shared WebAssembly memory, multithreaded Moonshine transcription, and word-level timestamps. Those results remain separate from the main page's implementation.
-- The Vercel compatibility project's Root Directory has been set to `SOL/`. The preview deployment for commit `671a0f5` reached `READY`; this confirms that the static project built and deployed, not that all runtime browser behaviors or the main audio/video workflow work.
+- The Vercel compatibility project's Root Directory has been set to `SOL/`.
+- The owner has now tested the current main SOL preview on iPhone: the app downloaded its speech model and accurately transcribed a live microphone test. This is real-device evidence for the current live-transcription milestone, not for the unfinished word-timing/TTS/audio/video pipeline. The preview deployment for commit `671a0f5` reached `READY`; this confirms that the static project built and deployed, not that all runtime browser behaviors or the main audio/video workflow work.
 
 ## 9. Implementation gates
 
