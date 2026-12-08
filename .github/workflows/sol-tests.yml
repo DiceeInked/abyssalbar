@@ -29,8 +29,20 @@ jobs:
         with:
           node-version: 22
 
-      - name: Check JavaScript syntax
-        run: node --check SOL/transcript-processor.mjs
+      - name: Check JavaScript syntax and Vercel config
+        run: |
+          node --check SOL/transcript-processor.mjs
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { Script } from "node:vm";
+            const html = readFileSync("SOL/index.html", "utf8");
+            const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+            if (scripts.length === 0) throw new Error("No inline script found in SOL/index.html");
+            for (const [index, match] of scripts.entries()) {
+              if (match[1].trim()) new Script(match[1], { filename: `SOL/index.html:inline-${index + 1}` });
+            }
+            JSON.parse(readFileSync("SOL/vercel.json", "utf8"));
+          '
 
       - name: Run SOL unit tests
         run: node --test SOL/tests/*.test.mjs

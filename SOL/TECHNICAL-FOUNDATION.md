@@ -2,7 +2,7 @@
 
 **Status:** Architecture proposal, not an implementation claim  
 **Project:** SOL, the original speech-to-video creator  
-**Hosting constraint:** GitHub Pages, static site  
+**Hosting:** Vercel static deployment with cross-origin isolation headers  
 **Primary device:** iPhone Safari  
 **Source of truth:** `README.md` remains the product specification. This document defines a proposed technical implementation and its verification gates.
 
@@ -23,19 +23,27 @@ The current live-transcription-only page is a prototype milestone, not the produ
 
 ## 2. Hosting and deployment constraints
 
-GitHub Pages serves static files. It does not run a private application server, accept server-side jobs, protect secrets embedded in browser JavaScript, or provide a private database for this app.
+SOL is deployed as a static browser application on Vercel. GitHub remains the source of truth. The Vercel project used for this milestone is a preview/compatibility project, not a production release.
 
-Therefore:
-- All recording, transcription, synthesis, audio processing, rendering, and export must run in the browser.
-- No private API keys may be placed in the repository or shipped to the browser.
+The Vercel project Root Directory must be `SOL`. The file `SOL/vercel.json` configures these response headers for the application:
+
+- `Cross-Origin-Opener-Policy: same-origin`
+- `Cross-Origin-Embedder-Policy: require-corp`
+
+Together, these headers enable cross-origin isolation for browser features such as SharedArrayBuffer and shared WebAssembly memory. The project settings and the file must remain consistent: the Vercel Root Directory is `SOL`, so the configuration file is read from that directory. A change to project settings takes effect on a subsequent deployment.
+
+Technical and release constraints:
+
+- All recording, transcription, synthesis, audio processing, rendering, and export should run in the browser for the initial on-device design.
+- No private API keys may be placed in the repository or shipped to browser JavaScript.
 - User recordings and transcripts should remain on the device by default.
-- A third-party service may only be used if it is explicitly disclosed and does not require a secret embedded in the page. The preferred first implementation avoids cloud speech services.
-- GitHub Actions may build files and run tests, but it is not a runtime backend.
-- Large speech-model assets should not be committed to the Pages site. GitHub documents a 1 GB published-site limit and recommends keeping Pages sites within that limit. Fetch model assets from the model provider's documented asset host and cache them locally in the browser.
-- Keep local JavaScript/WASM package files version-pinned in the repository so the app does not depend on a moving package version at runtime.
-- The current single-threaded SIMD build avoids the cross-origin-isolation headers needed for threaded WebAssembly. The current SIMD build requires WebAssembly SIMD support; feature-detect it before loading. Safari on iOS supports WebAssembly SIMD from iOS 16.4. Older devices need a separately built non-SIMD fallback or a clear compatibility message.
+- The static deployment does not require a database, private API, or serverless application backend for the current design.
+- Model assets may be downloaded from their provider and cached locally. Under `COEP: require-corp`, every cross-origin asset must provide appropriate CORS or Cross-Origin-Resource-Policy permission; verify actual model loading from the deployed origin.
+- Keep local JavaScript/WASM package files version-pinned.
+- The app's current bundled Moonshine v0.1.6 package is a SIMD-enabled **single-threaded** build. A separate multithreaded Moonshine compatibility test succeeded on iPhone after the Vercel header test, but the app bundle has not yet been switched to that tested build.
+- The user's earlier successful header, shared-memory, multithreaded transcription, and word-timing checks were performed on dedicated compatibility pages. They do not prove that the main app is already using those capabilities.
 
-No Supabase, Vercel, serverless function, or private API is required by this design.
+The static hosting layer is not a runtime backend. GitHub Actions is used for automated syntax and unit tests, not for processing user recordings.
 
 ## 3. Proposed runtime architecture
 
@@ -194,7 +202,7 @@ The current SIMD build's minimum compatibility baseline is iOS 16.4 Safari or ne
 
 ## 6. Automated testing strategy
 
-Tests must exist before the feature set grows.
+The dependency-free Node.js test runner and SOL GitHub Actions workflow now exist. The current suite covers deterministic transcript processing only; it does not yet prove recording, live transcription integration, TTS, browser UI, audio processing, or video export.
 
 ### Unit tests
 - Command parser: punctuation, capitalization policy, unknown commands, missing preceding word, and command removal.
@@ -247,19 +255,21 @@ SOL/
     browser/
 ```
 
-This is a proposed structure. Do not move or delete existing files until the current implementation has been mapped and the test runner is in place.
+This is a proposed structure, not a mandate to reorganize the repository in one pass. Move or delete files only after checking references, build inputs, and tests.
 
 ## 8. Current repository findings
 
-Verified by inspecting the current repository:
-- `SOL/index.html` is a single-page live-transcription prototype.
-- The page imports `./moonshine/index.js`.
-- The repository identifies the bundled package as Moonshine v0.1.6, SIMD-enabled and single-threaded.
-- The current page uses `MicTranscriber`, `ModelArch.MediumStreaming`, live text callbacks, and completed-line callbacks.
-- The current page does not retain word-level timings, original audio, formatting commands, synthetic narration, processed echo, or video export.
-- The package's TypeScript declarations include TTS and voice-cloning APIs, but the actual generated WASM module's TTS exports have not yet been verified.
-- The existing `.github/workflows/build-sol-single-threaded.yml` is a build workflow, not a SOL regression-test workflow. It runs on manual dispatch or when that workflow file itself changes, and its checks confirm generated files exist, not that transcription, TTS, or video export work.
-- No automated SOL-specific test suite was found in the inspected SOL folder.
+Verified from the repository and the recent compatibility tests:
+
+- `SOL/index.html` remains a single-page live-transcription prototype. It imports the local `./moonshine/index.js` package, creates a `MicTranscriber`, uses `ModelArch.MediumStreaming`, and retains live text/completed-line callbacks.
+- `SOL/moonshine/BUILD-INFO.txt` identifies the bundled package as Moonshine v0.1.6, SIMD-enabled and single-threaded.
+- The main page does not yet preserve a separate original-audio recording/PCM stream or store detailed word-level `WordTiming` records.
+- The page does not yet integrate the transcript processor, TTS, command-substituted processed echo, pause processing, animated rendering, or video export.
+- `SOL/transcript-processor.mjs` is the single deterministic transcript-processing module. Its tests cover SOL/SOUL alias recognition, case and punctuation handling, command removal, word formatting metadata, original source timings, and input validation.
+- `.github/workflows/sol-tests.yml` runs JavaScript syntax checks and the SOL Node.js unit tests on relevant pushes and pull requests.
+- `.github/workflows/build-sol-single-threaded.yml` is a separate package-build workflow. It is not the SOL regression suite and should not be mistaken for proof that the app has switched to multithreaded WASM.
+- Separate Vercel compatibility pages have been tested successfully by the project owner on iPhone for response headers/shared WebAssembly memory, multithreaded Moonshine transcription, and word-level timestamps. Those results remain separate from the main page's implementation.
+- The Vercel compatibility project's preview settings must point at the `SOL/` directory. A deployment failing because of a stale Root Directory is a project-configuration issue, not a failure of the Node.js transcript tests.
 
 ## 9. Implementation gates
 

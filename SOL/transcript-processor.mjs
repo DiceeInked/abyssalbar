@@ -3,17 +3,34 @@
  *
  * Input words use Moonshine's WordTiming shape: text, start, end, and optionally
  * confidence. This module deliberately does not edit timestamps or audio.
- * It only interprets the first three spoken SOL formatting commands.
+ * It interprets the initial three spoken SOL formatting commands.
  */
 
 const COMMAND_NAMES = new Set(["bold", "italic", "underline"]);
-const HAS_WORD_CHARACTER = /[\p{L}\p{N}]/u;
-const EDGE_NON_WORD_CHARACTERS = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
-const CLOSING_PUNCTUATION = /^[,.;:!?%…،؛؟)\]}»”’"']/u;
-const OPENING_PUNCTUATION = /[(\[{"'«“‘]$/u;
+const HAS_WORD_CHARACTER = /[\\p{L}\\p{N}]/u;
+const EDGE_NON_WORD_CHARACTERS = /^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]+$/gu;
+const PUNCTUATION_ONLY = /^[\\s\\p{P}]+$/u;
+const CLOSING_PUNCTUATION = /^[,.;:!?%…،؛؟)\\]}»”’"']/u;
+const OPENING_PUNCTUATION = /[(\\[{"'«“‘]$/u;
 
 function normalizeCommandToken(text) {
   return text.replace(EDGE_NON_WORD_CHARACTERS, "").toLocaleLowerCase("en-US");
+}
+
+function normalizeTriggerToken(text) {
+  return text
+    .normalize("NFKC")
+    .toLocaleLowerCase("en-US")
+    .replace(/[\\s.,!?;:()[\\]{}"'“”‘’…—-]/gu, "");
+}
+
+function isTriggerToken(text) {
+  const normalized = normalizeTriggerToken(text);
+  return normalized === "sol" || normalized === "soul";
+}
+
+function isPunctuationOnlyToken(text) {
+  return PUNCTUATION_ONLY.test(text);
 }
 
 function hasSpokenWord(text) {
@@ -83,13 +100,16 @@ export function joinTimedWords(words) {
 /**
  * Interpret SOL formatting commands in an ordered list of timed words.
  *
- * A recognized pair is SOL bold, SOL italic, or SOL underline. It formats
- * the immediately preceding spoken content word. Both command tokens are
- * removed from the displayed/main narration word list. The formatted word's
- * echoSource points to the recorded command word, so a later audio stage can
- * substitute that clip without changing the main narration text.
+ * A recognized pair is SOL/SOUL bold, SOL/SOUL italic, or SOL/SOUL underline.
+ * Trigger and command matching are case-insensitive. Punctuation in the
+ * trigger spelling and punctuation-only tokens between trigger and command
+ * are ignored for matching and removed with the command pair.
  *
- * Unrecognized or targetless SOL phrases are preserved as ordinary speech.
+ * A valid command formats the immediately preceding spoken content word. Both
+ * command tokens are removed from displayed/main narration text. The formatted
+ * word's echoSource points to the recorded command word for later substitution.
+ *
+ * Unrecognized or targetless trigger phrases are preserved as ordinary speech.
  * Original source timestamps are never modified.
  */
 export function processTimedWords(inputWords) {
@@ -102,34 +122,43 @@ export function processTimedWords(inputWords) {
 
   for (let sourceIndex = 0; sourceIndex < inputWords.length; sourceIndex += 1) {
     const sourceWord = inputWords[sourceIndex];
-    const isTrigger = normalizeCommandToken(sourceWord.text) === "sol";
 
-    if (isTrigger && sourceIndex + 1 < inputWords.length) {
-      const commandWord = inputWords[sourceIndex + 1];
-      const commandName = normalizeCommandToken(commandWord.text);
+    if (isTriggerToken(sourceWord.text)) {
+      let commandIndex = sourceIndex + 1;
+      const separatorIndices = [];
 
-      if (previousSpokenWord && COMMAND_NAMES.has(commandName)) {
-        previousSpokenWord.formatting[commandName] = true;
-        previousSpokenWord.echoSource = makeSourceReference(commandWord, sourceIndex + 1);
+      while (commandIndex < inputWords.length &&
+             isPunctuationOnlyToken(inputWords[commandIndex].text)) {
+        separatorIndices.push(commandIndex);
+        commandIndex += 1;
+      }
 
-        // If punctuation was emitted as its own token, keep it visually attached
-        // to the formatted word.
-        for (let i = previousSpokenWord.outputIndex + 1; i < words.length; i += 1) {
-          if (hasSpokenWord(words[i].text)) break;
-          words[i].formatting[commandName] = true;
+      if (commandIndex < inputWords.length) {
+        const commandWord = inputWords[commandIndex];
+        const commandName = normalizeCommandToken(commandWord.text);
+
+        if (previousSpokenWord && COMMAND_NAMES.has(commandName)) {
+          previousSpokenWord.formatting[commandName] = true;
+          previousSpokenWord.echoSource = makeSourceReference(commandWord, commandIndex);
+
+          // Keep separately tokenized punctuation visually attached to the target.
+          for (let i = previousSpokenWord.outputIndex + 1; i < words.length; i += 1) {
+            if (hasSpokenWord(words[i].text)) break;
+            words[i].formatting[commandName] = true;
+          }
+
+          commands.push({
+            name: commandName,
+            targetSourceIndex: previousSpokenWord.sourceIndex,
+            triggerSourceIndex: sourceIndex,
+            commandSourceIndex: commandIndex
+          });
+          removedSourceIndices.push(sourceIndex, ...separatorIndices, commandIndex);
+          sourceIndex = commandIndex;
+          // A second command must have a new immediately preceding spoken word.
+          previousSpokenWord = null;
+          continue;
         }
-
-        commands.push({
-          name: commandName,
-          targetSourceIndex: previousSpokenWord.sourceIndex,
-          triggerSourceIndex: sourceIndex,
-          commandSourceIndex: sourceIndex + 1
-        });
-        removedSourceIndices.push(sourceIndex, sourceIndex + 1);
-        sourceIndex += 1;
-        // A second command must have a new immediately preceding spoken word.
-        previousSpokenWord = null;
-        continue;
       }
     }
 

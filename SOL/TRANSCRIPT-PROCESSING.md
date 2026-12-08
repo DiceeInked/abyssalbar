@@ -23,7 +23,7 @@ The first supported commands are:
 - \`SOL italic\`
 - \`SOL underline\`
 
-The trigger and command are matched without case sensitivity and with surrounding punctuation ignored. A recognized pair applies its format to the immediately preceding spoken word. Both command tokens are removed from the displayed transcript and main narration text.
+The trigger accepts `SOL` and the speech-recognition variant `SOUL`, without case sensitivity. Punctuation attached to the trigger is ignored, including dotted spelling such as `S.O.L.`. Punctuation-only tokens between the trigger and command are also skipped and removed with a recognized pair. The three commands are matched without case sensitivity. A recognized pair applies its format to the immediately preceding spoken word. Both command tokens, plus punctuation-only separator tokens between them, are removed from the displayed transcript and main narration text. An ordinary use of `soul` is preserved unless it is followed by a supported command.
 
 If the command is unknown, or there is no preceding word to format, the words remain ordinary speech. Punctuation immediately attached to the target word is preserved. Punctuation reported as its own token is also preserved and receives the same formatting.
 

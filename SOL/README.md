@@ -40,7 +40,7 @@ The synthetic voice is the main narration. Because it reads the prepared transcr
 
 SOL uses a deliberately small command grammar.
 
-A command is identified by the spoken trigger word **SOL**, followed by a one-word command. The command applies to the immediately preceding spoken word.
+A command is identified by the spoken trigger **SOL**, followed by one supported command. The command applies to the immediately preceding spoken word. Matching is case-insensitive. Because speech recognition may transcribe the spoken trigger as **SOUL**, that spelling is accepted as an alias too. Punctuation attached to the trigger, or punctuation-only tokens between the trigger and command, do not prevent recognition. For example, `S.O.L.`, `SOL, bold`, and `soul. underline` are accepted. An ordinary use of “soul” is preserved unless it is followed by one of the supported commands.
 
 For example:
 
@@ -279,25 +279,32 @@ The current prototype is an early working foundation, not the completed SOL expe
 
 ## 13. Current prototype status
 
-SOL now focuses on one feature: live transcription with **Start**, **Stop**, and transcript download.
+SOL is still an early live-transcription prototype, not the completed speech-to-video product.
 
-### GitHub Pages-only architecture
+### Hosting and repository
 
-- SOL is hosted as a static GitHub Pages page. It does not use Supabase or Vercel.
-- Live speech recognition uses the open-source Moonshine WASM speech model inside the browser.
-- The page uses Moonshine's `MicTranscriber` API with the English streaming model.
-- The live transcript is updated from the model's in-progress text callback; completed speech lines are committed to the transcript.
-- Pressing **Stop** finalizes the current transcription and opens the results screen.
-- The results screen downloads the transcript as a plain text file.
-- There is no private API key, token endpoint, database, or server-side transcription service.
+- GitHub repository: `DiceeInked/abyssalbar`; GitHub is the source of truth.
+- The Vercel project `sol-vercel-compatibility-test` is used for preview and compatibility work. It is not a production release.
+- The app's Vercel project root is `SOL/`. `SOL/vercel.json` supplies the COOP and COEP response headers used for cross-origin isolation.
+- Earlier iPhone tests established that Vercel can serve the required headers and that Safari can use SharedArrayBuffer and shared WebAssembly memory. Those checks were performed on separate compatibility pages, not on the finished SOL workflow.
 
-The Moonshine JavaScript package is loaded from its public jsDelivr distribution, and the speech-model files are downloaded from its model distribution on first use. The model is cached for later use. Audio is processed in the browser and is not uploaded to a cloud transcription service.
+### Current transcription page
 
-### Important limitations
+- `SOL/index.html` is a single-page live-transcription interface with Start, Stop, and transcript download.
+- It imports the locally bundled Moonshine JavaScript package from `./moonshine/index.js` and uses `MicTranscriber` with the English streaming model.
+- The repository's bundled Moonshine v0.1.6 build is SIMD-enabled and single-threaded. A separate multithreaded Moonshine compatibility test succeeded on the user's iPhone, but that build has not yet replaced the app's bundled package.
+- A separate word-timing compatibility test also succeeded on the user's iPhone and returned word start/end times. The current recording page does not yet retain those word-timing records.
 
-- First use requires downloading the JavaScript/WebAssembly and speech-model assets. The first model load may take a while.
-- Transcription quality and speed depend on the model and the phone's available CPU, memory, and browser capabilities. The page must be tested on the target iPhone before treating it as reliable.
-- This is a separate open-source speech model running in the browser, not Apple's built-in dictation service.
-- The current download is a `.txt` transcript, not the final SOL video.
+### Transcript processing
 
-Do not add themes, voice controls, video rendering, spoken formatting commands, or extra editor controls until this focused transcription milestone works reliably.
+- `SOL/transcript-processor.mjs` is a pure processing module for timed words.
+- Its tested command grammar supports case-insensitive SOL/SOUL trigger spellings, dotted or punctuated trigger text, punctuation-only tokens between trigger and command, and the three one-word formatting commands.
+- The parser preserves original timing references and records the command-word source for later echo substitution.
+- This module is not yet connected to `SOL/index.html` or to a live Moonshine timestamp session.
+- GitHub Actions runs syntax checks and the deterministic Node.js transcript tests when SOL files change.
+
+### Not implemented yet
+
+The current app does not yet capture and preserve the original audio in a shared PCM pipeline, apply spoken formatting to the live transcript, perform pause trimming, generate the final synthetic narration, create the processed echo layer, render the animated background/text, or export the final video. Its current download is a plain-text transcript.
+
+The next implementation step is to connect Moonshine's real `TranscriptLine.words` timing records to the recorder and the tested processor, while preserving the existing Start/Stop behavior. That integration must be tested on an actual iPhone before it is marked complete.
