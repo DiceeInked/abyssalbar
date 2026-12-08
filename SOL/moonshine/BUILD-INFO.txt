@@ -1,0 +1,2 @@
+Moonshine v0.1.6
+SIMD-enabled single-threaded WebAssembly build for SOL.
