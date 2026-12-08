@@ -219,8 +219,8 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
           partialLine = "";
           renderTranscript();
         })
-        .onProgress((fraction, file) => {
-          updateLoadingProgress(fraction, file);
+        .onProgress((fraction, file, bytes) => {
+          updateLoadingProgress(fraction, file, bytes);
           setStatus("Loading speech model…");
         });
 
