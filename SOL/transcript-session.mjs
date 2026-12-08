@@ -12,11 +12,11 @@ function comparableText(value) {
   return String(value)
     .normalize("NFKC")
     .toLocaleLowerCase("en-US")
-    .replace(/[^\\p{L}\\p{N}]/gu, "");
+    .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
 function normalizeWhitespace(value) {
-  return String(value || "").replace(/\\s+/gu, " ").trim();
+  return String(value || "").replace(/\s+/gu, " ").trim();
 }
 
 function fallbackResult(rawTranscriptText, reason) {
