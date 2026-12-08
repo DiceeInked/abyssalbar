@@ -19,11 +19,11 @@ These results prove the tested browser/hosting combinations. They do **not** mea
 
 The Vercel project is named `sol-vercel-compatibility-test` and is associated with `DiceeInked/abyssalbar`. It is a preview/compatibility project, not a production release.
 
-The project Root Directory is `SOL`, and `SOL/vercel.json` configures the required cross-origin isolation headers. The project owner previously tested the main preview on iPhone: the speech model downloaded successfully and the page accurately transcribed live microphone speech. Each new branch commit creates a new preview deployment; the current integration deployment still needs to be checked.
+The project Root Directory is `SOL`, and `SOL/vercel.json` configures the required cross-origin isolation headers. The project owner previously tested the main preview on iPhone: the speech model downloaded successfully and the page accurately transcribed live microphone speech. The preview for the current transcript-integration code reached `READY` and its Vercel commit status is successful. Preview URL: `https://sol-vercel-compatibility-test-67co9mhvu-dicee-inked.vercel.app/`. This is a branch preview (`target: null`), not a production deployment.
 
 ## Latest completed milestone
 
-The project owner tested the main SOL preview on iPhone. The model downloaded completely and live transcription accurately captured the spoken test. The latest pre-integration automated test run (#12, commit `4acc638`) also passed.
+The project owner tested the main SOL preview on iPhone. The model downloaded completely and live transcription accurately captured the spoken test. The pre-integration automated test run (#12, commit `4acc638`) passed. The new transcript-integration commit (`ed6f21c`) also passed GitHub Actions run #14, including JavaScript syntax checks, Vercel configuration validation, and the full SOL Node.js test suite.
 
 This confirms the live-transcription milestone only. It does not verify final video generation or playback.
 
@@ -37,7 +37,7 @@ This confirms the live-transcription milestone only. It does not verify final vi
 - Recognized `SOL` / `SOUL` formatting commands are removed only when complete timing coverage is available. Otherwise, the app keeps the original transcript unchanged.
 - The result screen renders bold, italic, and underline formatting. The processed word objects, original timings, command metadata, and echo-source references remain in memory after Stop.
 
-This integration has been committed for automated verification, but the new CI run and an iPhone command-processing retest are still pending.
+The transcript integration has passed automated verification and the matching Vercel preview build. An iPhone retest of the new command-processing behavior is still pending.
 
 ## Not implemented yet
 
