@@ -34,8 +34,12 @@ li{margin:.45rem 0;overflow-wrap:anywhere}.pass{color:#00ffc8}.fail{color:#ff858
 <p id="summary"></p>
 <script type="module">
 const $=id=>document.getElementById(id);
+window.addEventListener("error",event=>{const node=$("status");if(node)node.textContent="PAGE SCRIPT ERROR: "+(event.message||"Unknown JavaScript error");});
+window.addEventListener("unhandledrejection",event=>{const node=$("status");if(node)node.textContent="UNHANDLED ERROR: "+(event.reason?.message||String(event.reason));});
 $("isolated").textContent=String(crossOriginIsolated);
 const url="https://cdn.jsdelivr.net/npm/@moonshine-ai/moonshine-wasm@0.1.6/dist/index.js";
+status("Test script initialized. Ready to load the timestamp model.");
+const trimTrailingSlash=value=>value.endsWith("/")?value.slice(0,-1):value;
 let mic=null,transcriber=null,loading=false,lines=new Map(),wordCount=0;
 function status(s){$("status").textContent=s}
 function render(){
@@ -64,13 +68,13 @@ $("load").addEventListener("click",async()=>{
   const files={};
   for(const group of manifest.groups||[]){
    for(const file of group.files||[]){
-    files[file.name]=file.url||group.base_url.replace(/\\/+$/,"")+"/"+file.name;
+    files[file.name]=file.url||trimTrailingSlash(group.base_url)+"/"+file.name;
    }
   }
   const attentionFile="decoder_kv_with_attention.ort";
   const streamingGroup=(manifest.groups||[]).find(group=>(group.files||[]).some(file=>file.name==="decoder_kv.ort"));
   if(!streamingGroup)throw new Error("The model manifest did not contain the MediumStreaming decoder.");
-  files[attentionFile]=streamingGroup.base_url.replace(/\\/+$/,"")+"/"+attentionFile;
+  files[attentionFile]=trimTrailingSlash(streamingGroup.base_url)+"/"+attentionFile;
   status("Loading the streaming model plus its word-alignment decoder…");
   transcriber=await api.Transcriber.loadFromUrls(files,{
    modelArch:api.ModelArch.MediumStreaming,
