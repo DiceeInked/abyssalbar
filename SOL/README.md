@@ -1,7 +1,7 @@
 # SOL
 
 **Project specification and implementation notes**  
-**Status:** Concept / not yet implemented  
+**Status:** Prototype under development (first browser implementation added)  
 **Project location:** `SOL/` in the Abyssal Bar repository  
 **Name:** SOL is a working name.
 
@@ -248,3 +248,30 @@ These details should be decided during development rather than silently assumed:
 ---
 
 **This document is the current source of truth for SOL's intended behavior.** New implementation decisions should preserve the requirements above unless the project owner explicitly changes them.
+
+
+## 12. Current prototype status
+
+The first browser prototype is available at `SOL/index.html`.
+
+Implemented in the current prototype:
+
+- Mobile-first recording interface with microphone permission handling.
+- Microphone audio recording through the browser MediaRecorder API.
+- Live browser speech recognition when the browser provides it, with manual transcript entry and correction as a fallback.
+- Initial spoken command parsing for `SOL underline`, `SOL bold`, and `SOL italic`.
+- Live visual preview with the moving black-to-indigo vortex, responding to microphone energy while recording.
+- Local device text-to-speech voice selection and playback preview.
+- A browser video export path that combines the animated canvas with a processed version of the original recording.
+
+Known prototype limitations:
+
+- Browser speech recognition is not a dependable final transcription engine. A reliable transcription service and true word-level alignment are still needed.
+- The transcript's current reveal timing during export is a simple progression, not accurate per-word synchronization.
+- Device speech synthesis is available for preview only. It is not yet embedded as the main narration in the exported video.
+- The current exported video's audio is a processed version of the original recording used temporarily. It does not yet implement the final two-layer synthetic narration plus quiet processed echo.
+- Command-word substitution in the processed echo is not yet implemented.
+- Automatic pause shortening is not yet implemented.
+- The browser-native voice list depends on the voices installed on the device and does not yet provide a dedicated customizable robotic voice.
+
+The current prototype is an early working foundation, not the completed SOL experience. The next major engineering step is choosing and integrating transcription and text-to-speech services with word-level timing that can feed the same export timeline.
