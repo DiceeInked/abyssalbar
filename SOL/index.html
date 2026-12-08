@@ -167,10 +167,6 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
 
     if (message.type === "Begin") {
       sessionReady = true;
-      recording = true;
-      startButton.disabled = true;
-      stopButton.disabled = false;
-      setStatus("Listening…");
       if (beginResolve) beginResolve();
       beginResolve = null;
       beginReject = null;
@@ -302,6 +298,10 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
           flushResolve = null;
         }
       };
+      recording = true;
+      startButton.disabled = true;
+      stopButton.disabled = false;
+      setStatus("Listening…");
     } catch (error) {
       recording = false;
       stopping = false;
