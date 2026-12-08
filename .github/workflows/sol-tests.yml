@@ -1,0 +1,36 @@
+name: SOL tests
+
+on:
+  push:
+    branches:
+      - main
+      - "sol/**"
+    paths:
+      - "SOL/**"
+      - ".github/workflows/sol-tests.yml"
+  pull_request:
+    paths:
+      - "SOL/**"
+      - ".github/workflows/sol-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  transcript-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Check JavaScript syntax
+        run: node --check SOL/transcript-processor.mjs
+
+      - name: Run SOL unit tests
+        run: node --test SOL/tests/*.test.mjs
