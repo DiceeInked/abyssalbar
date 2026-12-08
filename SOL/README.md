@@ -279,25 +279,25 @@ The current prototype is an early working foundation, not the completed SOL expe
 
 ## 13. Current prototype status
 
-The current SOL page is a minimal visual prototype with a live-transcription layout. The transcription connection is **not implemented**.
+SOL now focuses on one feature: live transcription with **Start**, **Stop**, and transcript download.
 
-Abyssal Bar is hosted as a static GitHub Pages site. GitHub Pages publishes static files and does not run server-side application code. It can serve the SOL interface, but it cannot safely keep a private speech-provider API key or mint short-lived streaming tokens.
+### GitHub Pages-only architecture
 
-The previous experimental Supabase token endpoint was added by mistake and is not part of this project's architecture. No SOL page should depend on Supabase or Vercel.
+- SOL is hosted as a static GitHub Pages page. It does not use Supabase or Vercel.
+- Live speech recognition uses the open-source Moonshine WASM speech model inside the browser.
+- The page uses Moonshine's `MicTranscriber` API with the English streaming model.
+- The live transcript is updated from the model's in-progress text callback; completed speech lines are committed to the transcript.
+- Pressing **Stop** finalizes the current transcription and opens the results screen.
+- The results screen downloads the transcript as a plain text file.
+- There is no private API key, token endpoint, database, or server-side transcription service.
 
-### Choices for live transcription
+The Moonshine JavaScript package is loaded from its public jsDelivr distribution, and the speech-model files are downloaded from its model distribution on first use. The model is cached for later use. Audio is processed in the browser and is not uploaded to a cloud transcription service.
 
-1. **Keep the project entirely on GitHub Pages:** Use a browser speech-recognition feature when available. This has browser/device compatibility and quality limitations, especially on iPhone Safari, so it must be tested on the target phone and cannot be promised as universally reliable.
-2. **Use a higher-quality external cloud transcription service:** A private server-side component is required to protect the provider key and issue short-lived tokens. GitHub Pages alone cannot provide that component. The owner would need to explicitly approve a separate hosting service before one is introduced.
+### Important limitations
 
-Do not embed a private provider API key in `SOL/index.html`, commit it to GitHub, or ask the project owner to paste it into chat.
+- First use requires downloading the JavaScript/WebAssembly and speech-model assets. The first model load may take a while.
+- Transcription quality and speed depend on the model and the phone's available CPU, memory, and browser capabilities. The page must be tested on the target iPhone before treating it as reliable.
+- This is a separate open-source speech model running in the browser, not Apple's built-in dictation service.
+- The current download is a `.txt` transcript, not the final SOL video.
 
-### Current milestone boundary
-
-The next implementation decision must be made before claiming that live transcription works. Keep the desired user flow minimal:
-
-- One screen with a live transcript and **Start** and **Stop** buttons.
-- Pressing **Stop** opens a results screen.
-- The results screen offers a transcript download.
-
-Do not add themes, voice controls, video rendering, spoken formatting commands, or extra editor controls during this milestone.
+Do not add themes, voice controls, video rendering, spoken formatting commands, or extra editor controls until this focused transcription milestone works reliably.
