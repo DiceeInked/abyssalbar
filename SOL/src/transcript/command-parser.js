@@ -41,7 +41,9 @@ export function parseSolCommands(timedWords) {
 
     // Punctuation-only records may appear between the trigger and command.
     let commandIndex = i + 1;
+    const separatorIndexes = [];
     while (commandIndex < words.length && isSeparator(words[commandIndex])) {
+      separatorIndexes.push(commandIndex);
       commandIndex += 1;
     }
     if (commandIndex >= words.length) continue;
@@ -60,6 +62,9 @@ export function parseSolCommands(timedWords) {
     words[targetIndex].formatting = commandName;
     removed.add(i);
     removed.add(commandIndex);
+    for (const separatorIndex of separatorIndexes) {
+      removed.add(separatorIndex);
+    }
 
     commands.push({
       type: commandName,
