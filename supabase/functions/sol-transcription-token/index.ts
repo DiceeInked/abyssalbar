@@ -36,7 +36,11 @@ Deno.serve(async (request: Request) => {
     return Response.json({ error: "Method not allowed." }, { status: 405, headers });
   }
 
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip") ||
+    request.headers.get("cf-connecting-ip") ||
+    "unknown";
   const now = Date.now();
   const recent = (tokenRequests.get(ip) || []).filter(time => now - time < RATE_WINDOW_MS);
 
