@@ -84,5 +84,8 @@ jobs:
             echo "No generated changes to commit."
           else
             git commit -m "Use single-threaded Moonshine in SOL"
+            # The build can take a while. Rebase the generated commit onto the
+            # latest main so newer SOL edits are not rejected or overwritten.
+            git pull --rebase origin main
             git push
           fi
