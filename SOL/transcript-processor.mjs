@@ -10,7 +10,7 @@ const COMMAND_NAMES = new Set(["bold", "italic", "underline"]);
 const HAS_WORD_CHARACTER = /[\p{L}\p{N}]/u;
 const EDGE_NON_WORD_CHARACTERS = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
 const CLOSING_PUNCTUATION = /^[,.;:!?%…،؛؟)\]}»”’"']/u;
-const OPENING_PUNCTUATION = /[(\[{ "'«“‘]$/u;
+const OPENING_PUNCTUATION = /[(\[{"'«“‘]$/u;
 
 function normalizeCommandToken(text) {
   return text.replace(EDGE_NON_WORD_CHARACTERS, "").toLocaleLowerCase("en-US");
@@ -27,20 +27,20 @@ function validateTimedWords(words) {
 
   words.forEach((word, index) => {
     if (!word || typeof word !== "object") {
-      throw new TypeError(\`Word \${index} must be an object.\`);
+      throw new TypeError("Word " + index + " must be an object.");
     }
     if (typeof word.text !== "string" || word.text.trim() === "") {
-      throw new TypeError(\`Word \${index} must have non-empty text.\`);
+      throw new TypeError("Word " + index + " must have non-empty text.");
     }
     if (!Number.isFinite(word.start) || !Number.isFinite(word.end)) {
-      throw new TypeError(\`Word \${index} must have finite start and end timestamps.\`);
+      throw new TypeError("Word " + index + " must have finite start and end timestamps.");
     }
     if (word.start < 0 || word.end < word.start) {
-      throw new RangeError(\`Word \${index} has an invalid time range.\`);
+      throw new RangeError("Word " + index + " has an invalid time range.");
     }
     if (word.confidence !== undefined &&
         (!Number.isFinite(word.confidence) || word.confidence < 0 || word.confidence > 1)) {
-      throw new RangeError(\`Word \${index} has an invalid confidence value.\`);
+      throw new RangeError("Word " + index + " has an invalid confidence value.");
     }
   });
 }
@@ -72,7 +72,7 @@ export function joinTimedWords(words) {
     } else if (CLOSING_PUNCTUATION.test(current) || OPENING_PUNCTUATION.test(previous)) {
       text += current;
     } else {
-      text += \` \${current}\`;
+      text += " " + current;
     }
     previous = current;
   }
