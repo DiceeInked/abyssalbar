@@ -215,17 +215,6 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
         throw new Error("This browser does not support live audio streaming.");
       }
 
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
-      });
-
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error("Web Audio is not supported in this browser.");
-
-      audioContext = new AudioContextClass();
-      await audioContext.resume();
-      await audioContext.audioWorklet.addModule("./pcm-worklet.js");
-
       const tokenResponse = await fetch(TOKEN_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -243,6 +232,17 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
 
       const { token } = await tokenResponse.json();
       if (!token) throw new Error("The transcription service did not return a session token.");
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
+      });
+
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) throw new Error("Web Audio is not supported in this browser.");
+
+      audioContext = new AudioContextClass();
+      await audioContext.resume();
+      await audioContext.audioWorklet.addModule("./pcm-worklet.js");
 
       const params = new URLSearchParams({
         sample_rate: String(audioContext.sampleRate),
@@ -298,6 +298,10 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
           flushResolve = null;
         }
       };
+      if (socket.readyState !== WebSocket.OPEN || !sessionReady) {
+        throw new Error("The transcription connection closed before recording could start.");
+      }
+
       recording = true;
       startButton.disabled = true;
       stopButton.disabled = false;
