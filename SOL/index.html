@@ -213,11 +213,15 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     const activeMic = mic;
     mic = null;
     try {
-      await activeMic.stop();
-    } catch (_) {}
+      await withTimeout(activeMic.stop(), 5000, "Microphone stop timed out.");
+    } catch (error) {
+      console.warn("SOL microphone cleanup:", error);
+    }
     try {
-      await activeMic.close();
-    } catch (_) {}
+      await withTimeout(activeMic.close(), 5000, "Microphone cleanup timed out.");
+    } catch (error) {
+      console.warn("SOL microphone cleanup:", error);
+    }
   }
 
   async function start() {
