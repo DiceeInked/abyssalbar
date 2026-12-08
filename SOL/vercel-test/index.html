@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050508">
+  <title>SOL hosting compatibility test</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #050508; color: #f5f5f7; }
+    body { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem; }
+    h1 { color: #00ffc8; }
+    li { margin: .8rem 0; overflow-wrap: anywhere; }
+    .pass { color: #00ffc8; }
+    .fail { color: #ff8585; }
+    .pending { color: #ffd27a; }
+    code { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>SOL hosting test</h1>
+  <p>This isolated page checks whether the deployed origin enables browser cross-origin isolation and shared WebAssembly memory.</p>
+  <ul id="results"><li class="pending">Running browser checks…</li></ul>
+  <script>
+    (() => {
+      const results = document.getElementById("results");
+      const checks = [];
+      const add = (name, ok, detail) => checks.push({ name, ok, detail });
+      add("Secure context", window.isSecureContext, String(window.isSecureContext));
+      add("Cross-origin isolated", window.crossOriginIsolated === true, String(window.crossOriginIsolated));
+      add("SharedArrayBuffer available", typeof SharedArrayBuffer !== "undefined", typeof SharedArrayBuffer);
+      let sharedMemory = false;
+      let memoryDetail = "Not attempted";
+      try {
+        const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true });
+        sharedMemory = memory.buffer instanceof SharedArrayBuffer;
+        memoryDetail = "Shared WebAssembly memory created";
+      } catch (error) {
+        memoryDetail = error && error.message ? error.message : String(error);
+      }
+      add("Shared WebAssembly memory", sharedMemory, memoryDetail);
+      add("WebAssembly available", typeof WebAssembly !== "undefined", typeof WebAssembly);
+      results.replaceChildren(...checks.map(check => {
+        const item = document.createElement("li");
+        item.className = check.ok ? "pass" : "fail";
+        item.textContent = (check.ok ? "PASS: " : "FAIL: ") + check.name + " · " + check.detail;
+        return item;
+      }));
+      const summary = document.createElement("p");
+      summary.textContent = checks.every(check => check.ok)
+        ? "All browser capability checks passed. This does not yet prove the full Moonshine build works."
+        : "One or more checks failed. Inspect the response headers and browser support before proceeding.";
+      results.after(summary);
+      const details = document.createElement("p");
+      details.textContent = "Origin: " + location.origin + " · Browser: " + navigator.userAgent;
+      results.after(details);
+    })();
+  </script>
+</body>
+</html>
