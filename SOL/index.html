@@ -66,15 +66,14 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     </section>
   </main>
 
-  <footer>Audio is sent to a cloud transcription service while recording.</footer>
+  <footer>Speech is processed in your browser. The model downloads on first use.</footer>
 </div>
 
 <script>
 (() => {
   "use strict";
 
-  const TOKEN_URL = "https://eqdpeczsgihajsjhiwus.supabase.co/functions/v1/sol-transcription-token";
-  const MODEL = "assemblyai-stt-3-7-realtime";
+  const MOONSHINE_URL = "https://cdn.jsdelivr.net/npm/@moonshine-ai/moonshine-wasm/dist/index.js";
 
   const startButton = document.getElementById("startButton");
   const stopButton = document.getElementById("stopButton");
@@ -87,286 +86,133 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   const downloadButton = document.getElementById("downloadButton");
   const againButton = document.getElementById("againButton");
 
-  let stream = null;
-  let audioContext = null;
-  let sourceNode = null;
-  let captureNode = null;
-  let muteNode = null;
-  let socket = null;
-  let turns = new Map();
+  let mic = null;
+  let starting = false;
   let recording = false;
-  let stopping = false;
-  let sessionReady = false;
-  let beginResolve = null;
-  let beginReject = null;
-  let terminationResolve = null;
-  let flushResolve = null;
-  let nextTurnOrder = 0;
+  let committedLines = [];
+  let partialLine = "";
   let finalTranscript = "";
 
   function setStatus(message) {
     status.textContent = message;
   }
 
-  function renderTranscript() {
-    const text = Array.from(turns.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([, value]) => value)
+  function getTranscript() {
+    return [...committedLines, partialLine]
       .filter(Boolean)
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
-
-    liveTranscript.textContent = text || "Listening…";
-    liveTranscript.classList.toggle("placeholder", !text);
-    return text;
   }
 
-  function stopAudioCapture() {
-    if (captureNode) {
-      try { captureNode.port.onmessage = null; } catch (_) {}
-      try { captureNode.disconnect(); } catch (_) {}
-      captureNode = null;
-    }
-    if (sourceNode) {
-      try { sourceNode.disconnect(); } catch (_) {}
-      sourceNode = null;
-    }
-    if (muteNode) {
-      try { muteNode.disconnect(); } catch (_) {}
-      muteNode = null;
-    }
-    if (stream) {
-      stream.getTracks().forEach(track => track.stop());
-      stream = null;
-    }
-    if (audioContext) {
-      const context = audioContext;
-      audioContext = null;
-      context.close().catch(() => {});
-    }
+  function renderTranscript() {
+    const text = getTranscript();
+    liveTranscript.textContent = text || (recording ? "Listening…" : "Your words will appear here.");
+    liveTranscript.classList.toggle("placeholder", !text);
   }
 
   function showResults() {
-    finalTranscript = renderTranscript();
+    finalTranscript = getTranscript();
     resultText.textContent = finalTranscript || "No speech was transcribed. Please try again.";
     resultStatus.textContent = finalTranscript
       ? "Your transcript is ready to download."
       : "No transcript was returned.";
+    downloadButton.disabled = !finalTranscript;
     recordScreen.style.display = "none";
     resultScreen.style.display = "block";
   }
 
-  function handleSocketMessage(event) {
-    let message;
+  async function releaseMic() {
+    if (!mic) return;
+    const activeMic = mic;
+    mic = null;
     try {
-      message = JSON.parse(event.data);
-    } catch (_) {
-      return;
-    }
-
-    if (message.type === "Begin") {
-      sessionReady = true;
-      if (beginResolve) beginResolve();
-      beginResolve = null;
-      beginReject = null;
-      return;
-    }
-
-    if (message.type === "Turn") {
-      const order = Number.isInteger(message.turn_order) ? message.turn_order : nextTurnOrder++;
-      if (message.transcript) {
-        turns.set(order, message.transcript);
-        renderTranscript();
-      }
-      return;
-    }
-
-    if (message.type === "Termination") {
-      if (terminationResolve) terminationResolve();
-      terminationResolve = null;
-      return;
-    }
-
-    if (message.type === "Error" || message.type === "SessionError") {
-      const detail = message.error || message.message || "The transcription service returned an error.";
-      if (beginReject) beginReject(new Error(detail));
-      else if (!stopping) setStatus(detail);
-    }
+      await activeMic.stop();
+    } catch (_) {}
+    try {
+      await activeMic.close();
+    } catch (_) {}
   }
 
   async function start() {
-    if (recording || socket || stopping) return;
+    if (recording || starting) return;
 
-    turns = new Map();
-    nextTurnOrder = 0;
+    starting = true;
+    committedLines = [];
+    partialLine = "";
     finalTranscript = "";
-    sessionReady = false;
-    liveTranscript.textContent = "";
-    liveTranscript.classList.remove("placeholder");
+    renderTranscript();
+
     startButton.disabled = true;
-    setStatus("Connecting…");
+    stopButton.disabled = true;
+    setStatus("Loading speech model…");
 
     try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("Microphone access is not available. Open SOL in Safari over HTTPS.");
-      }
-      if (!window.AudioWorkletNode || !window.WebSocket) {
-        throw new Error("This browser does not support live audio streaming.");
-      }
+      const { MicTranscriber, ModelArch } = await import(MOONSHINE_URL);
 
-      const tokenResponse = await fetch(TOKEN_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}"
-      });
+      mic = new MicTranscriber()
+        .modelArch(ModelArch.MediumStreaming)
+        .onText((text) => {
+          partialLine = String(text || "").trim();
+          renderTranscript();
+        })
+        .onLine((line) => {
+          const text = String(line?.text || "").trim();
+          if (text) committedLines.push(text);
+          partialLine = "";
+          renderTranscript();
+        })
+        .onProgress((fraction, file) => {
+          const percent = Number.isFinite(fraction)
+            ? " " + Math.round(fraction * 100) + "%"
+            : "";
+          setStatus("Loading " + (file || "speech model") + percent + "…");
+        });
 
-      if (!tokenResponse.ok) {
-        let explanation = "Could not connect to the transcription service.";
-        try {
-          const data = await tokenResponse.json();
-          if (data.error) explanation = data.error;
-        } catch (_) {}
-        throw new Error(explanation);
-      }
-
-      const { token } = await tokenResponse.json();
-      if (!token) throw new Error("The transcription service did not return a session token.");
-
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
-      });
-
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error("Web Audio is not supported in this browser.");
-
-      audioContext = new AudioContextClass();
-      await audioContext.resume();
-      await audioContext.audioWorklet.addModule("./pcm-worklet.js");
-
-      const params = new URLSearchParams({
-        sample_rate: String(audioContext.sampleRate),
-        encoding: "pcm_s16le",
-        speech_model: MODEL,
-        token
-      });
-
-      socket = new WebSocket("wss://streaming.assemblyai.com/v3/ws?" + params.toString());
-      socket.binaryType = "arraybuffer";
-      socket.onmessage = handleSocketMessage;
-
-      const beginPromise = new Promise((resolve, reject) => {
-        beginResolve = resolve;
-        beginReject = reject;
-        const timeout = setTimeout(() => reject(new Error("The transcription service did not start in time.")), 15000);
-        const originalResolve = beginResolve;
-        beginResolve = () => { clearTimeout(timeout); originalResolve(); };
-        const originalReject = beginReject;
-        beginReject = error => { clearTimeout(timeout); originalReject(error); };
-      });
-
-      socket.onerror = () => {
-        if (beginReject) beginReject(new Error("Could not connect to the transcription service."));
-      };
-      socket.onclose = event => {
-        sessionReady = false;
-        if (!stopping && recording) {
-          setStatus("The transcription connection closed. Try again.");
-          recording = false;
-          stopAudioCapture();
-          startButton.disabled = false;
-          stopButton.disabled = true;
-          socket = null;
-        }
-      };
-
-      await beginPromise;
-
-      sourceNode = audioContext.createMediaStreamSource(stream);
-      captureNode = new AudioWorkletNode(audioContext, "sol-pcm-capture");
-      muteNode = audioContext.createGain();
-      muteNode.gain.value = 0;
-      sourceNode.connect(captureNode);
-      captureNode.connect(muteNode);
-      muteNode.connect(audioContext.destination);
-
-      captureNode.port.onmessage = event => {
-        const packet = event.data;
-        if (packet.type === "audio" && sessionReady && socket?.readyState === WebSocket.OPEN) {
-          socket.send(packet.buffer);
-        } else if (packet.type === "flushed" && flushResolve) {
-          flushResolve();
-          flushResolve = null;
-        }
-      };
-      if (socket.readyState !== WebSocket.OPEN || !sessionReady) {
-        throw new Error("The transcription connection closed before recording could start.");
-      }
+      await mic.load();
+      setStatus("Starting microphone…");
+      await mic.start();
 
       recording = true;
+      starting = false;
       startButton.disabled = true;
       stopButton.disabled = false;
       setStatus("Listening…");
+      renderTranscript();
     } catch (error) {
       recording = false;
-      stopping = false;
-      sessionReady = false;
-      stopAudioCapture();
-      if (socket) {
-        try { socket.close(); } catch (_) {}
-        socket = null;
-      }
+      starting = false;
+      await releaseMic();
       startButton.disabled = false;
       stopButton.disabled = true;
-      setStatus(error?.message || "Something went wrong. Please try again.");
+      setStatus(error?.message || "Could not start transcription. Please try again.");
     }
   }
 
   async function stop() {
-    if (!sessionReady || stopping) return;
-    stopping = true;
+    if (!recording || !mic) return;
+
     recording = false;
     stopButton.disabled = true;
     setStatus("Finishing transcript…");
 
-    if (captureNode && socket?.readyState === WebSocket.OPEN) {
-      const flushed = new Promise(resolve => {
-        flushResolve = resolve;
-        setTimeout(() => {
-          if (flushResolve) {
-            flushResolve();
-            flushResolve = null;
-          }
-        }, 500);
-      });
-      captureNode.port.postMessage({ type: "flush" });
-      await flushed;
+    const activeMic = mic;
+    mic = null;
+
+    try {
+      await activeMic.stop();
+      await activeMic.close();
+      setStatus("Transcript complete.");
+      showResults();
+    } catch (error) {
+      try { await activeMic.close(); } catch (_) {}
+      setStatus(error?.message || "Could not finish the transcript.");
+      finalTranscript = getTranscript();
+      showResults();
+    } finally {
+      startButton.disabled = false;
+      stopButton.disabled = true;
     }
-
-    stopAudioCapture();
-    sessionReady = false;
-
-    if (socket?.readyState === WebSocket.OPEN) {
-      const terminated = new Promise(resolve => {
-        terminationResolve = resolve;
-        setTimeout(() => {
-          if (terminationResolve) {
-            terminationResolve();
-            terminationResolve = null;
-          }
-        }, 2200);
-      });
-      socket.send(JSON.stringify({ type: "Terminate" }));
-      await terminated;
-      try { socket.close(); } catch (_) {}
-    }
-
-    socket = null;
-    stopping = false;
-    startButton.disabled = false;
-    stopButton.disabled = true;
-    setStatus("Transcript complete.");
-    showResults();
   }
 
   startButton.addEventListener("click", start);
@@ -374,7 +220,10 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
 
   downloadButton.addEventListener("click", () => {
     if (!finalTranscript) return;
-    const blob = new Blob([finalTranscript + "\n"], { type: "text/plain;charset=utf-8" });
+
+    const blob = new Blob([finalTranscript + "\n"], {
+      type: "text/plain;charset=utf-8"
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -386,21 +235,24 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   });
 
   againButton.addEventListener("click", () => {
-    turns.clear();
+    committedLines = [];
+    partialLine = "";
     finalTranscript = "";
     resultText.textContent = "";
     resultScreen.style.display = "none";
     recordScreen.style.display = "block";
     liveTranscript.textContent = "Your words will appear here.";
     liveTranscript.classList.add("placeholder");
+    downloadButton.disabled = true;
     setStatus("Press Start and speak.");
   });
 
   window.addEventListener("pagehide", () => {
-    stopAudioCapture();
-    if (socket) {
-      try { socket.send(JSON.stringify({ type: "Terminate" })); } catch (_) {}
-      try { socket.close(); } catch (_) {}
+    if (mic) {
+      const activeMic = mic;
+      mic = null;
+      try { activeMic.stop(); } catch (_) {}
+      try { activeMic.close(); } catch (_) {}
     }
   });
 })();
