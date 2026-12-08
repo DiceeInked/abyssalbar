@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050508">
+<title>SOL Moonshine multithread test</title>
+<style>
+:root{color-scheme:dark;background:#050508;color:#f5f5f7;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{max-width:44rem;margin:0 auto;padding:24px 20px}
+h1{color:#00ffc8}button{font:inherit;padding:14px 18px;border:1px solid #00ffc8;border-radius:10px;background:#00ffc8;color:#00150f;font-weight:700}
+button:disabled{opacity:.45}#status{padding:14px 0;color:#b8b8c2;overflow-wrap:anywhere}
+#transcript{min-height:130px;padding:16px;border:1px solid #34343c;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+li{margin:.5rem 0;overflow-wrap:anywhere}.pass{color:#00ffc8}.fail{color:#ff8585}
+small{color:#92929b;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<h1>SOL Moonshine test</h1>
+<p>This test loads the published Moonshine v0.1.6 browser package, prepares its streaming speech model, and then tests live microphone transcription.</p>
+<ul id="checks"><li>Cross-origin isolation: <b id="isolation"></b></li><li>SharedArrayBuffer: <b id="sab"></b></li></ul>
+<p id="status" role="status" aria-live="polite">Ready. Tap Load model first.</p>
+<button id="load">Load model</button>
+<button id="start" disabled>Start microphone</button>
+<button id="stop" disabled>Stop</button>
+<h2>Live transcript</h2>
+<div id="transcript">Your words will appear here.</div>
+<p><small id="details"></small></p>
+<script type="module">
+const $=id=>document.getElementById(id);
+$("isolation").textContent=String(crossOriginIsolated);
+$("sab").textContent=typeof SharedArrayBuffer;
+const importUrl="https://cdn.jsdelivr.net/npm/@moonshine-ai/moonshine-wasm@0.1.6/dist/index.js";
+$("details").textContent="Package: "+importUrl+" · "+navigator.userAgent;
+let mic=null, loading=false, running=false, lines=[],partial="";
+function status(s){$("status").textContent=s}
+function render(){ $("transcript").textContent=[...lines,partial].filter(Boolean).join(" ")||"Listening…"; }
+function fail(stage,error){
+  console.error("Moonshine test failure",stage,error);
+  status(stage+" failed: "+(error?.message||String(error)));
+  $("details").textContent+=" · Error stage: "+stage;
+}
+$("load").addEventListener("click",async()=>{
+ if(loading||mic)return; loading=true; $("load").disabled=true; status("Importing Moonshine v0.1.6…");
+ try{
+  const api=await import(importUrl);
+  status("Preparing MediumStreaming speech model…");
+  mic=new api.MicTranscriber().modelArch(api.ModelArch.MediumStreaming)
+   .onProgress((fraction,file,bytes)=>status("Downloading/preparing "+(file||"speech model")+" · "+(fraction>0?Math.round(fraction*100)+"%":(bytes?.loaded?Math.round(bytes.loaded/1024/1024)+" MB":"working"))))
+   .onText(text=>{partial=String(text||"").trim();render();})
+   .onLine(line=>{const t=String(line?.text||"").trim();if(t)lines.push(t);partial="";render();});
+  await mic.load();
+  $("start").disabled=false;
+  status("Model loaded. Tap Start microphone and say a short sentence.");
+ }catch(e){fail("Module/model load",e);if(mic){try{await mic.close()}catch(_){}}mic=null;$("load").disabled=false;}
+ finally{loading=false;}
+});
+$("start").addEventListener("click",async()=>{
+ if(!mic||running)return; $("start").disabled=true;status("Requesting microphone and starting Moonshine…");
+ try{await mic.start();running=true;$("stop").disabled=false;status("Listening. Say a short sentence, then tap Stop.");}
+ catch(e){fail("Microphone start",e);$("start").disabled=false;}
+});
+$("stop").addEventListener("click",async()=>{
+ if(!mic||!running)return;running=false;$("stop").disabled=true;status("Stopping and finalizing…");
+ try{await mic.stop();await mic.close();mic=null;$("start").disabled=true;status("Stopped. Review the transcript above. This confirms the tested package ran on this browser.");}
+ catch(e){fail("Stop/cleanup",e);}
+});
+window.addEventListener("pagehide",()=>{if(mic){try{mic.stop()}catch(_){}try{mic.close()}catch(_){}}});
+</script>
+</body>
+</html>
