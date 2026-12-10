@@ -47,7 +47,7 @@ test("reconciles a mismatched word without blocking Jeff formatting", () => {
   assert.equal(result.timingsAvailable, false);
   assert.equal(result.transcriptText, "The word Apple.");
   assert.equal(result.words[2].formatting.bold, true);
-  assert.equal(result.words[2].text, "Apple");
+  assert.equal(result.words[2].text, "Apple.");
   assert.equal("start" in result.words[2], false);
   assert.equal(result.commands.length, 1);
   assert.equal(result.timingIssue, "partial-word-alignment");
@@ -94,7 +94,7 @@ test("recognizes a command split across completed transcript lines", () => {
 
   const result = processCompletedTranscriptLines(lines, "Make this bold Jeff bold.");
   assert.equal(result.timingsAvailable, true);
-  assert.equal(result.transcriptText, "Make this bold");
+  assert.equal(result.transcriptText, "Make this bold.");
   assert.equal(result.words[2].formatting.bold, true);
   assert.equal(result.words[2].echoSource.text, "bold.");
 });

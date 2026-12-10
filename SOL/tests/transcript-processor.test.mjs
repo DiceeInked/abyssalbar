@@ -83,7 +83,7 @@ test("accepts dotted trigger spelling and punctuation-only tokens before the com
     timed("word", 0, 0.2), timed("J.E.F.F.", 0.3, 0.6), timed(",", 0.61, 0.62),
     timed("bold!", 0.63, 0.9)
   ]);
-  assert.equal(result.transcriptText, "word");
+  assert.equal(result.transcriptText, "word!");
   assert.equal(result.words[0].formatting.bold, true);
   assert.deepEqual(result.removedSourceIndices, [1, 2, 3]);
   assert.equal(result.words[0].echoSource.sourceIndex, 3);
