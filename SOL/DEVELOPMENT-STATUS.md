@@ -18,6 +18,7 @@
 - Formatting commands are interpreted from the recognized transcript even when an unrelated word is untimed.
 - The result screen shows diagnostics for mismatched recognized and timed tokens.
 - A partial-timing transcript is not considered a complete video timeline.
+- A fully timed but non-chronological word sequence is also marked not ready for video synchronization.
 
 ## Latest user-device finding
 
@@ -40,7 +41,7 @@ The new code specifically addresses that all-or-nothing failure mode. It token-a
 
 ## Latest transcript regression run
 
-GitHub Actions run #32 passed **35 tests**, including the repeated-phrase regression that simulates one timed-word mismatch in each completed line and verifies that all three formatting commands remain available.
+GitHub Actions run #34 passed **37 tests**, including the repeated-phrase regression, stable diagnostic labels, and a test that rejects fully matched but out-of-order timestamps.
 
 ## Current preview and device-test instruction
 

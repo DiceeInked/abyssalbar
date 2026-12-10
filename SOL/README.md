@@ -290,7 +290,7 @@ The new adapter has passed automated regression tests, including a simulation of
 ## Latest code verification
 
 - Latest transcript-logic commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e`; current branch head at the latest audit: `b998d51e3ba46b380e801a5d9d2d06ffab4fc2ca`
-- GitHub Actions run #32 passed all 35 tests, including the repeated real-world command regression.
+- GitHub Actions run #34 passed all 37 tests, including the repeated real-world command regression and chronological timestamp validation.
 - The tests include the actual compiled Moonshine WASM timestamp manifest, options forwarding, TTS/G2P exports, the English Kokoro voice manifest, transcript parsing, token-level timing reconciliation, partial timing, punctuation preservation, and the repeated real-world command test.
 - The latest branch preview reached `READY`: [Open the SOL preview](https://sol-vercel-compatibility-test-7wpgnfz4c-dicee-inked.vercel.app/).
 - This is a development preview, not a production release.

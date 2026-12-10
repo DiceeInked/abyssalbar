@@ -105,6 +105,8 @@ The latest successful test suite (run #31) contains 35 tests, including:
 - Commands split across multiple completed lines.
 - Trailing partial text.
 - The repeated three-command phrase from the latest iPhone test, simulated with one timing mismatch in each line.
+- Rejection of fully matched but out-of-order timestamp sequences.
+- Stable diagnostic labels for token mismatches.
 
 Automated test coverage is not a substitute for an iPhone recording test. The current token-reconciliation implementation still needs real-device validation.
 

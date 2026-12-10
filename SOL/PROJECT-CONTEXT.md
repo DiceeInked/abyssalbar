@@ -45,9 +45,9 @@ Bundled browser libraries such as Moonshine WASM and browser-native APIs such as
 - Vercel project: `sol-vercel-compatibility-test`.
 - Vercel project Root Directory is configured as `SOL`.
 - `SOL/vercel.json` sets COOP `same-origin` and COEP `require-corp`.
-- The latest audited branch head was `b998d51e3ba46b380e801a5d9d2d06ffab4fc2ca`. At that audit, the feature branch was 35 commits ahead of `main` and 0 behind.
+- The initial architecture audit used branch head `b998d51e3ba46b380e801a5d9d2d06ffab4fc2ca`. The branch has since gained the project-context note, browser export research, and timestamp diagnostic/order guardrails. At the initial audit, the feature branch was 35 commits ahead of `main` and 0 behind.
 - The latest audited Vercel deployment was `READY`, sourced from `sol/transcript-processing` at that commit. Its target was `null`, so it is a preview, not a production deployment.
-- The latest audited GitHub Actions run was #32 and passed all 35 tests.
+- The latest verified code run is #34 and passed all 37 tests, including out-of-order timestamp rejection and diagnostic reason coverage.
 
 ## 4. Reserved spoken formatting commands
 
@@ -116,6 +116,7 @@ These are separate tests and should never be conflated:
 - The app uses `ModelArch.MediumStreaming`.
 - `SOL/transcript-session.mjs` performs token-level alignment; only safe matches inherit timestamps.
 - Partial transcript words stay visible but untimed.
+- Word start timestamps must also remain chronological across the transcript; if they run backwards, timeline readiness is false.
 - `timingsAvailable` must be true before any complete word-synchronized video timeline is considered ready.
 - `SOL/index.html` is still a minimal Start/Stop transcription page with a text download.
 - No original-PCM archive, pause processor, synthetic narration output, processed echo, animated renderer, or video exporter exists yet.

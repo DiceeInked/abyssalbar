@@ -243,6 +243,7 @@ Automated CI does not prove real iPhone microphone behavior. Maintain a repeatab
 - `MicTranscriber.options()` forwards `word_timestamps` and `keyterms: Jeff`.
 - Transcript formatting now remains available even when some recognized tokens cannot be aligned. Unmatched words retain text but no timing.
 - A partial timing result is **not** considered ready for video generation.
+- A fully populated but non-chronological timing sequence is also rejected as not timeline-ready.
 - The app still does not preserve original PCM separately, synthesize TTS, create processed echo audio, shorten pauses, render the animated video, or export.
 
 ## 14. Release gates
