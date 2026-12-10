@@ -4,8 +4,10 @@ on:
   push:
     branches:
       - main
+      - "sol/**"
     paths:
       - .github/workflows/build-sol-single-threaded.yml
+      - "SOL/moonshine-patches/**"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +19,7 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - name: Check out Abyssal Bar
+      - name: Check out the requested SOL branch
         uses: actions/checkout@v6
 
       - name: Set up Node.js
@@ -36,9 +38,13 @@ jobs:
           version: 4.0.8
           actions-cache-folder: emsdk-cache-4.0.8
 
-      - name: Check out Moonshine v0.1.6
+      - name: Check out pinned Moonshine v0.1.6
         run: |
           git clone --recurse-submodules --depth 1 --branch v0.1.6 https://github.com/moonshine-ai/moonshine.git "$RUNNER_TEMP/moonshine"
+
+      - name: Add word-timestamp support to the WASM binding
+        run: |
+          python3 SOL/moonshine-patches/enable-word-timestamps.py "$RUNNER_TEMP/moonshine"
 
       - name: Build the single-threaded WebAssembly library
         working-directory: ${{ runner.temp }}/moonshine
@@ -48,44 +54,28 @@ jobs:
       - name: Install the generated browser files
         run: |
           test -s "$RUNNER_TEMP/moonshine/language-bindings/wasm/dist/index.js"
+          test -s "$RUNNER_TEMP/moonshine/language-bindings/wasm/dist/mic-transcriber.js"
+          test -s "$RUNNER_TEMP/moonshine/language-bindings/wasm/dist/transcriber.js"
           test -s "$RUNNER_TEMP/moonshine/language-bindings/wasm/dist/moonshine.mjs"
           test -s "$RUNNER_TEMP/moonshine/language-bindings/wasm/dist/moonshine.wasm"
           rm -rf SOL/moonshine
           mkdir -p SOL/moonshine
           cp -a "$RUNNER_TEMP/moonshine/language-bindings/wasm/dist/." SOL/moonshine/
           cp "$RUNNER_TEMP/moonshine/LICENSE" SOL/moonshine/LICENSE
-          printf 'Moonshine v0.1.6\nSIMD-enabled single-threaded WebAssembly build for SOL.\n' > SOL/moonshine/BUILD-INFO.txt
+          printf 'Moonshine v0.1.6\nSIMD-enabled single-threaded WebAssembly build for SOL.\nSOL binding patch: MicTranscriber options + word_timestamps manifest support.\n' > SOL/moonshine/BUILD-INFO.txt
 
-      - name: Point SOL to its local single-threaded build
+      - name: Commit generated library to the same branch
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          page = Path("SOL/index.html")
-          source = page.read_text(encoding="utf-8")
-          old = 'const MOONSHINE_URL = "https://cdn.jsdelivr.net/npm/@moonshine-ai/moonshine-wasm/dist/index.js";'
-          new = 'const MOONSHINE_URL = "./moonshine/index.js";'
-
-          if old in source:
-              source = source.replace(old, new, 1)
-              page.write_text(source, encoding="utf-8")
-          elif new not in source:
-              raise SystemExit("Could not find the expected Moonshine import in SOL/index.html")
-          PY
-
-          grep -F 'const MOONSHINE_URL = "./moonshine/index.js";' SOL/index.html
-
-      - name: Commit the generated library and SOL import
-        run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add SOL/index.html SOL/moonshine
+          git add SOL/moonshine
           if git diff --cached --quiet; then
             echo "No generated changes to commit."
           else
-            git commit -m "Use single-threaded Moonshine in SOL"
-            # The build can take a while. Rebase the generated commit onto the
-            # latest main so newer SOL edits are not rejected or overwritten.
-            git pull --rebase origin main
-            git push
+            git commit -m "Build SOL Moonshine with word timestamp support"
+            git pull --rebase origin "$TARGET_BRANCH"
+            git push origin "HEAD:$TARGET_BRANCH"
           fi

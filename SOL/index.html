@@ -316,6 +316,10 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
       currentStage = "model";
       mic = new MicTranscriber()
         .modelArch(ModelArch.MediumStreaming)
+        .options({
+          word_timestamps: "true",
+          keyterms: "Jeff"
+        })
         .onText((text) => {
           partialLine = String(text || "").trim();
           renderTranscript();
@@ -338,13 +342,6 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
         "The speech model did not finish loading within 3 minutes."
       );
       hideLoadingProgress();
-      // "Jeff" is the reserved command trigger. Key-term bias encourages
-      // this spelling without making the optional bias a recording requirement.
-      try {
-        mic.setKeyterms(["Jeff"]);
-      } catch (error) {
-        console.warn("SOL could not apply the Jeff key-term bias:", error);
-      }
       currentStage = "microphone";
       setStatus("Starting microphone…");
       await mic.start();
