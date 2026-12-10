@@ -142,6 +142,33 @@ test("reports and preserves ordinary text if it has no completed line", () => {
   assert.equal(result.timingIssue, "no-completed-lines");
 });
 
+test("marks fully matched but out-of-order timestamps as not timeline-ready", () => {
+  const lines = [
+    line(1, "Hello world", [
+      timed("Hello", 1.0, 1.2),
+      timed("world", 0.5, 0.8)
+    ])
+  ];
+  const result = processCompletedTranscriptLines(lines, "Hello world");
+  assert.equal(result.formattingAvailable, true);
+  assert.equal(result.alignedWordCount, 2);
+  assert.equal(result.timingCoverage, 1);
+  assert.equal(result.timingsAvailable, false);
+  assert.equal(result.timingIssue, "non-monotonic-word-timings");
+  assert.deepEqual(result.diagnostics[0].invalidTimingTokens, ["world"]);
+});
+
+test("labels token mismatch diagnostics with a stable reason", () => {
+  const lines = [
+    line(1, "The word Apple Jeff bold", [
+      timed("The", 0, 0.1), timed("word", 0.11, 0.3),
+      timed("Apples", 0.31, 0.6), timed("Jeff", 0.61, 0.8),
+      timed("bold", 0.81, 1.0)
+    ])
+  ];
+  const result = processCompletedTranscriptLines(lines, "The word Apple Jeff bold");
+  assert.equal(result.diagnostics[0].reason, "token-alignment-mismatch");
+});
 test("rejects a malformed lines argument", () => {
   assert.throws(() => processCompletedTranscriptLines(null), TypeError);
 });

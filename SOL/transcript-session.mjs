@@ -129,7 +129,8 @@ function normalizeLineWords(line) {
       unmatchedTimedTokens: alignment.unmatchedTimingTokens.map(word => word.text),
       invalidTimingTokens: timingTokens.filter(word =>
         !Number.isFinite(word.start) || !Number.isFinite(word.end)
-      ).map(word => word.text)
+      ).map(word => word.text),
+      reason: "token-alignment-mismatch"
     }
   };
 }
@@ -213,14 +214,40 @@ export function processCompletedTranscriptLines(lines, fullTranscriptText = "") 
   const alignedWordCount = finalWords.filter(word =>
     Number.isFinite(word.start) && Number.isFinite(word.end)
   ).length;
-  const timingsAvailable = finalWords.length > 0 && alignedWordCount === finalWords.length;
+
+  let lastTimedStart = -Infinity;
+  const outOfOrderWords = [];
+  for (const word of finalWords) {
+    if (!Number.isFinite(word.start) || !Number.isFinite(word.end)) continue;
+    if (word.start < lastTimedStart - 0.001) outOfOrderWords.push(word.text);
+    lastTimedStart = word.start;
+  }
+
+  const timingsComplete = finalWords.length > 0 && alignedWordCount === finalWords.length;
+  const timestampsChronological = outOfOrderWords.length === 0;
+  const timingsAvailable = timingsComplete && timestampsChronological;
   const processing = processTranscriptWords(finalWords);
 
   let timingIssue = null;
-  if (!timingsAvailable) {
+  if (!timingsComplete) {
     timingIssue = alignedWordCount === 0
       ? (uniqueLines.length ? "no-usable-word-timings" : "no-completed-lines")
       : "partial-word-alignment";
+  } else if (!timestampsChronological) {
+    timingIssue = "non-monotonic-word-timings";
+    diagnostics.push({
+      lineId: null,
+      recognizedText: rawTranscriptText,
+      timedWordText: joinTimedWords(finalWords.filter(word =>
+        Number.isFinite(word.start) && Number.isFinite(word.end)
+      )),
+      recognizedTokenCount: finalWords.length,
+      timedTokenCount: alignedWordCount,
+      unmatchedRecognizedTokens: [],
+      unmatchedTimedTokens: [],
+      invalidTimingTokens: outOfOrderWords,
+      reason: "non-monotonic-word-timings"
+    });
   }
 
   return {

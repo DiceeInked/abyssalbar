@@ -228,15 +228,10 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
 
   function getTimingIssueMessage(issue) {
     const messages = {
-      "no-completed-lines": "Moonshine did not finish any transcript lines.",
-      "invalid-transcript-line": "Moonshine returned an invalid transcript line.",
-      "missing-word-timings": "Moonshine completed a line without word-level timings.",
-      "line-word-text-mismatch": "A line's timed words did not match its recognized text.",
-      "final-transcript-coverage-mismatch": "The timed words did not cover the complete final transcript.",
-      "no-timed-words": "Moonshine returned no usable timed words.",
-      "invalid-word-timings": "Moonshine returned invalid word-timing data.",
-      "no-usable-word-timings": "No recognized words could be matched to their timestamps.",
-      "partial-word-alignment": "Some recognized words could not be matched safely to their timestamps."
+      "no-completed-lines": "No completed transcript lines were available.",
+      "no-usable-word-timings": "No recognized words could be matched to timestamps.",
+      "partial-word-alignment": "Some recognized words could not be matched safely to timestamps.",
+      "non-monotonic-word-timings": "The matched timestamps are not in chronological order."
     };
     return messages[issue] || "The word timings did not cover the complete transcript.";
   }
@@ -276,10 +271,11 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     timingDetails.hidden = diagnostics.length === 0;
     timingDiagnosticText.textContent = diagnostics.map((item, index) => {
       const heading = item.lineId ? "Line " + item.lineId : "Additional text";
-      return heading + ": " + item.reason + "\\nRecognized: " + item.recognizedText +
+      return heading + ": " + (item.reason || "token-alignment-mismatch") + "\\nRecognized: " + item.recognizedText +
         "\\nTimed words: " + item.timedWordText +
         "\\nUnmatched recognized words: " + (item.unmatchedRecognizedTokens || []).join(", ") +
-        "\\nUnmatched timed words: " + (item.unmatchedTimedTokens || []).join(", ");
+        "\\nUnmatched timed words: " + (item.unmatchedTimedTokens || []).join(", ") +
+        "\\nInvalid or out-of-order timings: " + (item.invalidTimingTokens || []).join(", ");
     }).join("\\n\\n");
 
     downloadButton.disabled = !finalTranscript;
