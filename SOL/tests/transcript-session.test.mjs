@@ -45,10 +45,10 @@ test("recognizes a command split across two completed transcript lines", () => {
 
 test("falls back to the exact transcript when a line has no word timings", () => {
   const lines = [
-    line(1, "Keep this Jeff bold", [timed("Keep", 0, 0.2), timed("this", 0.21, 0.4)]),
+    line(1, "Keep this", [timed("Keep", 0, 0.2), timed("this", 0.21, 0.4)]),
     line(2, "Jeff bold", [])
   ];
-  const raw = "Keep this Jeff bold Jeff bold";
+  const raw = "Keep this Jeff bold";
   const result = processCompletedTranscriptLines(lines, raw);
   assert.equal(result.timingsAvailable, false);
   assert.equal(result.timingIssue, "missing-word-timings");
