@@ -45,7 +45,7 @@ jobs:
             }
             JSON.parse(readFileSync("SOL/vercel.json", "utf8"));
             const capturePage = readFileSync("SOL/capture-test.html", "utf8");
-            const moduleMarker = '<script type="module">';
+            const moduleMarker = "<script type=\\"module\\">";
             const moduleStart = capturePage.indexOf(moduleMarker);
             if (moduleStart < 0) throw new Error("Expected a module script in SOL/capture-test.html");
             const sourceStart = moduleStart + moduleMarker.length;
