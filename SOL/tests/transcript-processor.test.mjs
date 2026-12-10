@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { joinTimedWords, needsSpaceBetweenTimedWords, processTimedWords } from "../transcript-processor.mjs";
+import { joinTimedWords, needsSpaceBetweenTimedWords, processTimedWords, processTranscriptWords } from "../transcript-processor.mjs";
 
 function timed(text, start, end, confidence = 0.95) {
   return { text, start, end, confidence };
@@ -167,4 +167,23 @@ test("timed-word spacing helper matches punctuation joining rules", () => {
   assert.equal(needsSpaceBetweenTimedWords("hello", "world"), true);
   assert.equal(needsSpaceBetweenTimedWords("hello", ","), false);
   assert.equal(needsSpaceBetweenTimedWords("(", "hello"), false);
+});
+
+
+test("partial transcript words can be formatted without inventing timestamps", () => {
+  const result = processTranscriptWords([
+    { text: "Apple" },
+    timed("Jeff", 0.31, 0.4),
+    timed("bold", 0.41, 0.6)
+  ]);
+
+  assert.equal(result.transcriptText, "Apple");
+  assert.equal(result.words[0].formatting.bold, true);
+  assert.equal("start" in result.words[0], false);
+  assert.equal("end" in result.words[0], false);
+  assert.deepEqual(result.words[0].echoSource, { text: "bold", sourceIndex: 2, start: 0.41, end: 0.6, confidence: 0.95 });
+});
+
+test("strict timed-word processor still rejects words with missing timing", () => {
+  assert.throws(() => processTimedWords([{ text: "Apple" }]), TypeError);
 });

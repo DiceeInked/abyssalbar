@@ -75,6 +75,10 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
       <h1>Transcript ready</h1>
       <p id="resultStatus" style="margin:0;color:var(--muted);font-size:12px">Your recording has been transcribed.</p>
       <div id="resultText"></div>
+      <details id="timingDetails" hidden style="margin-top:14px;color:var(--muted);font-size:11px">
+        <summary>Timing diagnostics</summary>
+        <pre id="timingDiagnosticText" style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit"></pre>
+      </details>
       <div class="actions">
         <button class="primary" id="downloadButton" type="button">Download transcript</button>
         <button id="againButton" type="button">Record again</button>
@@ -107,6 +111,8 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   const resultScreen = document.getElementById("resultScreen");
   const resultText = document.getElementById("resultText");
   const resultStatus = document.getElementById("resultStatus");
+  const timingDetails = document.getElementById("timingDetails");
+  const timingDiagnosticText = document.getElementById("timingDiagnosticText");
   const downloadButton = document.getElementById("downloadButton");
   const againButton = document.getElementById("againButton");
 
@@ -228,7 +234,9 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
       "line-word-text-mismatch": "A line's timed words did not match its recognized text.",
       "final-transcript-coverage-mismatch": "The timed words did not cover the complete final transcript.",
       "no-timed-words": "Moonshine returned no usable timed words.",
-      "invalid-word-timings": "Moonshine returned invalid word-timing data."
+      "invalid-word-timings": "Moonshine returned invalid word-timing data.",
+      "no-usable-word-timings": "No recognized words could be matched to their timestamps.",
+      "partial-word-alignment": "Some recognized words could not be matched safely to their timestamps."
     };
     return messages[issue] || "The word timings did not cover the complete transcript.";
   }
@@ -244,23 +252,35 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     }
 
     finalTranscript = finalProcessing?.transcriptText ?? getTranscript();
-    if (finalTranscript && finalProcessing?.timingsAvailable) {
+    if (finalTranscript && finalProcessing?.formattingAvailable) {
       renderFormattedWords(finalProcessing.words);
     } else {
       resultText.textContent = finalTranscript || "No speech was transcribed. Please try again.";
     }
 
+    const commandCount = finalProcessing?.commands?.length || 0;
     if (!finalTranscript) {
       resultStatus.textContent = "No transcript was returned.";
     } else if (finalProcessing?.timingsAvailable) {
-      const commandCount = finalProcessing.commands.length;
       resultStatus.textContent = commandCount
-        ? "Applied " + commandCount + " spoken formatting command" + (commandCount === 1 ? "." : "s.")
+        ? "Applied " + commandCount + " spoken formatting command" + (commandCount === 1 ? "." : "s.") + " Word timings are complete."
         : "Word-level timings were retained. No Jeff formatting command was detected.";
     } else {
       const reason = getTimingIssueMessage(finalProcessing?.timingIssue);
-      resultStatus.textContent = "Formatting was skipped: " + reason + " The original transcript was preserved.";
+      resultStatus.textContent = commandCount
+        ? "Applied " + commandCount + " formatting command" + (commandCount === 1 ? "." : "s.") + " " + reason + " The transcript is preserved, but its full video timeline is not ready."
+        : reason + " The recognized transcript is preserved. No timestamps were invented.";
     }
+
+    const diagnostics = finalProcessing?.diagnostics || [];
+    timingDetails.hidden = diagnostics.length === 0;
+    timingDiagnosticText.textContent = diagnostics.map((item, index) => {
+      const heading = item.lineId ? "Line " + item.lineId : "Additional text";
+      return heading + ": " + item.reason + "\\nRecognized: " + item.recognizedText +
+        "\\nTimed words: " + item.timedWordText +
+        "\\nUnmatched recognized words: " + (item.unmatchedRecognizedTokens || []).join(", ") +
+        "\\nUnmatched timed words: " + (item.unmatchedTimedTokens || []).join(", ");
+    }).join("\\n\\n");
 
     downloadButton.disabled = !finalTranscript;
     recordScreen.style.display = "none";
@@ -325,7 +345,14 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
           renderTranscript();
         })
         .onLine((line) => {
-          if (line && typeof line === "object") completedLines.push(line);
+          if (line && typeof line === "object") {
+            completedLines.push({
+              ...line,
+              words: Array.isArray(line.words)
+                ? line.words.map(word => ({ ...word }))
+                : line.words
+            });
+          }
           const text = String(line?.text || "").trim();
           if (text) committedLines.push(text);
           partialLine = "";

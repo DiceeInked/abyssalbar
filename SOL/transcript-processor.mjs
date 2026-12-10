@@ -1,9 +1,10 @@
 /**
  * Deterministic transcript processing for SOL.
  *
- * Input words use Moonshine's WordTiming shape: text, start, end, and optionally
- * confidence. This module deliberately does not edit timestamps or audio.
- * It interprets the initial three spoken Jeff formatting commands.
+ * Timed words use Moonshine's WordTiming shape: text, start, end, confidence.
+ * Transcript words may be untimed when the recognizer and alignment text do
+ * not agree. The recognized transcript text remains authoritative; missing
+ * timestamps are never invented.
  */
 
 const COMMAND_NAMES = new Set(["bold", "italic", "underline"]);
@@ -24,8 +25,7 @@ function normalizeTriggerToken(text) {
 }
 
 function isTriggerToken(text) {
-  const normalized = normalizeTriggerToken(text);
-  return normalized === "jeff";
+  return normalizeTriggerToken(text) === "jeff";
 }
 
 function isPunctuationOnlyToken(text) {
@@ -36,24 +36,34 @@ function hasSpokenWord(text) {
   return HAS_WORD_CHARACTER.test(text);
 }
 
-function validateTimedWords(words) {
-  if (!Array.isArray(words)) {
-    throw new TypeError("Expected an array of timed words.");
+function validateWords(inputWords, { allowUntimed = false } = {}) {
+  if (!Array.isArray(inputWords)) {
+    throw new TypeError("Expected an array of transcript words.");
   }
 
-  words.forEach((word, index) => {
+  inputWords.forEach((word, index) => {
     if (!word || typeof word !== "object") {
       throw new TypeError("Word " + index + " must be an object.");
     }
     if (typeof word.text !== "string" || word.text.trim() === "") {
       throw new TypeError("Word " + index + " must have non-empty text.");
     }
-    if (!Number.isFinite(word.start) || !Number.isFinite(word.end)) {
-      throw new TypeError("Word " + index + " must have finite start and end timestamps.");
+
+    const hasStart = Number.isFinite(word.start);
+    const hasEnd = Number.isFinite(word.end);
+    const noTiming = word.start === undefined && word.end === undefined;
+
+    if (allowUntimed && noTiming) {
+      // Text remains usable for command parsing, but it is not video-aligned.
+    } else {
+      if (!hasStart || !hasEnd) {
+        throw new TypeError("Word " + index + " must have both finite timestamps.");
+      }
+      if (word.start < 0 || word.end < word.start) {
+        throw new RangeError("Word " + index + " has an invalid time range.");
+      }
     }
-    if (word.start < 0 || word.end < word.start) {
-      throw new RangeError("Word " + index + " has an invalid time range.");
-    }
+
     if (word.confidence !== undefined &&
         (!Number.isFinite(word.confidence) || word.confidence < 0 || word.confidence > 1)) {
       throw new RangeError("Word " + index + " has an invalid confidence value.");
@@ -62,12 +72,11 @@ function validateTimedWords(words) {
 }
 
 function makeSourceReference(word, sourceIndex) {
-  const reference = {
-    text: word.text,
-    start: word.start,
-    end: word.end,
-    sourceIndex
-  };
+  const reference = { text: word.text, sourceIndex };
+  if (Number.isFinite(word.start) && Number.isFinite(word.end)) {
+    reference.start = word.start;
+    reference.end = word.end;
+  }
   if (word.confidence !== undefined) reference.confidence = word.confidence;
   return reference;
 }
@@ -76,15 +85,14 @@ function makeFormatting() {
   return { bold: false, italic: false, underline: false };
 }
 
-/** Join recognized word tokens without inserting spaces before closing punctuation. */
-/** Whether two tokens need a visible space between them. */
+/** Whether two transcript tokens need a visible space between them. */
 export function needsSpaceBetweenTimedWords(previousText, currentText) {
   if (!previousText || !currentText) return false;
   return !(CLOSING_PUNCTUATION.has(Array.from(currentText)[0]) ||
            OPENING_PUNCTUATION.has(Array.from(previousText).at(-1)));
 }
 
-/** Join recognized word tokens without inserting spaces before closing punctuation. */
+/** Join transcript tokens without inserting spaces before closing punctuation. */
 export function joinTimedWords(words) {
   let text = "";
   let previous = "";
@@ -104,23 +112,8 @@ export function joinTimedWords(words) {
   return text.trim();
 }
 
-/**
- * Interpret SOL formatting commands in an ordered list of timed words.
- *
- * A recognized pair is Jeff bold, Jeff italic, or Jeff underline.
- * Trigger and command matching are case-insensitive. Punctuation in the
- * trigger spelling and punctuation-only tokens between trigger and command
- * are ignored for matching and removed with the command pair.
- *
- * A valid command formats the immediately preceding spoken content word. Both
- * command tokens are removed from displayed/main narration text. The formatted
- * word's echoSource points to the recorded command word for later substitution.
- *
- * Unrecognized or targetless Jeff phrases are preserved as ordinary speech.
- * Original source timestamps are never modified.
- */
-export function processTimedWords(inputWords) {
-  validateTimedWords(inputWords);
+function processWords(inputWords, { allowUntimed = false } = {}) {
+  validateWords(inputWords, { allowUntimed });
 
   const words = [];
   const commands = [];
@@ -148,7 +141,7 @@ export function processTimedWords(inputWords) {
           previousSpokenWord.formatting[commandName] = true;
           previousSpokenWord.echoSource = makeSourceReference(commandWord, commandIndex);
 
-          // Keep separately tokenized punctuation visually attached to the target.
+          // Separately tokenized punctuation stays visually attached to its word.
           for (let i = previousSpokenWord.outputIndex + 1; i < words.length; i += 1) {
             if (hasSpokenWord(words[i].text)) break;
             words[i].formatting[commandName] = true;
@@ -162,7 +155,6 @@ export function processTimedWords(inputWords) {
           });
           removedSourceIndices.push(sourceIndex, ...separatorIndices, commandIndex);
           sourceIndex = commandIndex;
-          // A second command must have a new immediately preceding spoken word.
           previousSpokenWord = null;
           continue;
         }
@@ -190,6 +182,23 @@ export function processTimedWords(inputWords) {
     commands,
     removedSourceIndices,
     transcriptText,
-    narrationText: transcriptText
+    narrationText: transcriptText,
+    formattingAvailable: true
   };
+}
+
+/**
+ * Strict API for fully timed word sequences. Rejects missing or invalid times.
+ */
+export function processTimedWords(inputWords) {
+  return processWords(inputWords, { allowUntimed: false });
+}
+
+/**
+ * Display/formatting API for recognized text tokens that may be partially
+ * untimed. It never manufactures times; words without timing simply omit the
+ * start/end fields. Use processTimedWords for a fully timed sequence.
+ */
+export function processTranscriptWords(inputWords) {
+  return processWords(inputWords, { allowUntimed: true });
 }
