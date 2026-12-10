@@ -1,6 +1,6 @@
 # SOL Technical Foundation
 
-**Status:** Architecture proposal, not an implementation claim  
+**Status:** Architecture proposal with a verified transcript-processing foundation  
 **Project:** SOL, the original speech-to-video creator  
 **Hosting:** Vercel static deployment with cross-origin isolation headers  
 **Primary device:** iPhone Safari  
@@ -77,7 +77,7 @@ The current package declarations expose:
 
 The implementation must retain word timestamps rather than only storing the final plain-text transcript. These timestamps are needed for pause analysis, command location, and text timing.
 
-The main page retains completed `TranscriptLine` objects from `onLine`, including each line's `words` array. The app combines completed-line words before processing so a formatting command can cross a line boundary. It validates line text against timed words and checks that the timed words cover the full final transcript. The previous SOL/SOUL integrated attempt was tested on iPhone and failed: the trigger and command remained in the transcript and no formatting appeared. The current Jeff implementation is deployed for retesting, but has not yet passed an iPhone test.
+The main page retains completed `TranscriptLine` objects from `onLine`, including each line's `words` array. It now configures Moonshine with `word_timestamps: true` and `keyterms: Jeff`. The bundled v0.1.6 WASM binding was patched to pass the timestamp option into native manifest lookup and include the streaming attention decoder asset. The built module's actual manifest was exercised in CI and confirmed to include `decoder_kv_with_attention.ort` when timestamps are enabled. SOL still validates line text against timed words and checks complete final-transcript coverage before processing. The earlier SOL/SOUL iPhone attempt failed because word timings were missing. The new timestamp-enabled path is deployed, but has not yet passed an iPhone recording test.
 
 ### 3.3 Transcript processing
 
@@ -202,7 +202,7 @@ The current SIMD build's minimum compatibility baseline is iOS 16.4 Safari or ne
 
 ## 6. Automated testing strategy
 
-The dependency-free Node.js test runner and SOL GitHub Actions workflow cover the transcript processor and completed-line timing adapter. They do not prove iPhone command processing, original-audio capture, TTS, audio mixing, browser video rendering, or export.
+The dependency-free Node.js test runner and SOL GitHub Actions workflow cover the transcript processor, completed-line timing adapter, and the compiled Moonshine timestamp-manifest/option pipeline. The actual WASM manifest is loaded in CI to check that the medium-streaming attention decoder is included when requested. These tests do not prove that a real iPhone recording returns populated word timings, nor do they prove original-audio capture, TTS, audio mixing, browser video rendering, or export.
 
 ### Unit tests
 - Command parser: punctuation, capitalization policy, unknown commands, missing preceding word, and command removal.
@@ -261,16 +261,16 @@ This is a proposed structure, not a mandate to reorganize the repository in one 
 
 Verified from the repository and the recent compatibility tests:
 
-- `SOL/index.html` remains a single-page live-transcription prototype. It imports the local `./moonshine/index.js` package, creates a `MicTranscriber`, uses `ModelArch.MediumStreaming`, and retains live text/completed-line callbacks.
-- `SOL/moonshine/BUILD-INFO.txt` identifies the bundled package as Moonshine v0.1.6, SIMD-enabled and single-threaded.
+- `SOL/index.html` remains a single-page live-transcription prototype. It imports the local `./moonshine/index.js` package, creates a `MicTranscriber`, uses `ModelArch.MediumStreaming`, and retains live text/completed-line callbacks. It enables word timestamps and biases the streaming decoder toward Jeff when loading the model.
+- `SOL/moonshine/BUILD-INFO.txt` identifies the bundled package as Moonshine v0.1.6, SIMD-enabled and single-threaded, with the SOL word-timestamp patch applied. v0.1.6 was the latest published upstream release checked on December 10, 2026.
 - The main page retains completed Moonshine `TranscriptLine` records and their word-level `WordTiming` values, but does not yet preserve a separate original-audio recording/PCM stream.
 - The app now calls the deterministic Jeff transcript processor after validating timing coverage. TTS, command-substituted processed echo, pause processing, animated rendering, and video export remain unimplemented.
 - `SOL/transcript-processor.mjs` is the deterministic Jeff command processor. `SOL/transcript-session.mjs` adapts completed Moonshine lines into one timed-word sequence and reports specific fallback reasons when timing coverage is incomplete. Tests cover command parsing, ordinary mentions of Jeff, prior-trigger rejection, line-boundary commands, timing preservation, and fallback behavior.
-- `.github/workflows/sol-tests.yml` runs JavaScript syntax checks and the SOL Node.js unit tests on relevant pushes and pull requests.
-- `.github/workflows/build-sol-single-threaded.yml` is a separate package-build workflow. It is not the SOL regression suite and should not be mistaken for proof that the app has switched to multithreaded WASM.
+- `.github/workflows/sol-tests.yml` runs JavaScript syntax checks and the SOL Node.js suite on relevant pushes and pull requests. The latest successful run passed all 26 tests, including checks against the actual compiled WASM timestamp manifest and loader option forwarding.
+- `.github/workflows/build-sol-single-threaded.yml` rebuilds the pinned patched package and commits generated browser files to the same branch. The latest build workflow completed successfully. The app remains single-threaded; it has not switched to multithreaded WASM.
 - Separate Vercel compatibility pages have been tested successfully by the project owner on iPhone for response headers/shared WebAssembly memory, multithreaded Moonshine transcription, and word-level timestamps. Those results remain separate from the main page's implementation.
 - The Vercel compatibility project's Root Directory has been set to `SOL/`.
-- The owner has now tested the current main SOL preview on iPhone: the app downloaded its speech model and accurately transcribed a live microphone test. This is real-device evidence for the current live-transcription milestone, not for the unfinished word-timing/TTS/audio/video pipeline. The preview deployment for commit `671a0f5` reached `READY`; this confirms that the static project built and deployed, not that all runtime browser behaviors or the main audio/video workflow work.
+- The owner previously tested the main SOL preview on iPhone: the model downloaded and live microphone transcription worked. That earlier test predates the latest timestamp-enabled bundle. The latest preview for commit `32f5209` reached `READY`, but the timestamp-enabled path still needs a new real-device acceptance test.
 
 ## 9. Implementation gates
 

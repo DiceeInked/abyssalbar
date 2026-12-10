@@ -175,7 +175,7 @@ The following is a possible implementation approach, not a requirement to use ev
 | Microphone recording | Browser microphone access and MediaRecorder |
 | Transcription | A reliable speech-to-text service |
 | Word timestamps | Transcription with word-level timing, or a separate alignment step |
-| Command interpretation | A small parser that recognizes the reserved SOL trigger and one-word commands |
+| Command interpretation | A small parser that recognizes the reserved Jeff trigger and one-word commands |
 | Synthetic narration | A configurable text-to-speech service |
 | Voice processing | Web Audio API filters, bitcrushing, and mixing |
 | Animated background | Canvas or WebGL, driven by audio intensity |
@@ -253,64 +253,60 @@ These details should be decided during development rather than silently assumed:
 
 # SOL development status
 
-**Product specification:** `README.md`  
+**Product specification:** this document's sections 1–11  
 **Technical plan:** `TECHNICAL-FOUNDATION.md`  
 **Current work branch:** `sol/transcript-processing`
 
-## Confirmed hosting and browser compatibility
+## Current verified state
 
-The project owner tested the following on an actual iPhone using separate Vercel compatibility pages:
+- The main Vercel preview successfully deployed the new locally bundled Moonshine build.
+- The previous iPhone command-processing test failed because the bundled binding did not request word timestamps or download the attention decoder. The original transcript was safely preserved.
+- SOL now configures Moonshine with `word_timestamps: "true"` and `keyterms: "Jeff"`.
+- The Moonshine v0.1.6 WASM binding has been patched so `MicTranscriber.options()` forwards the native options and the model manifest includes the attention decoder when requested.
+- The generated build remains SIMD-enabled and single-threaded.
+- The transcript adapter still requires complete, matching word-timing coverage before it removes commands or displays formatting. Otherwise it preserves the original transcript and reports the reason.
+- The deterministic processor recognizes only `Jeff bold`, `Jeff italic`, and `Jeff underline`. Ordinary mentions of Jeff are preserved unless followed immediately by a supported command.
 
-- The Vercel origin returned the expected COOP/COEP headers.
-- Safari reported `crossOriginIsolated` and `SharedArrayBuffer` as available and created shared WebAssembly memory.
-- A separate multithreaded Moonshine v0.1.6 browser test loaded and transcribed microphone speech accurately.
-- A separate timestamp test returned words with individual start and end positions.
+## Latest code and deployment
 
-These were separate compatibility tests. They do not prove that the main app has switched to the multithreaded package or preserves a separate original-audio recording.
+- Branch: `sol/transcript-processing`
+- Latest commit: `32f5209ecfa10dfebd70d16e82f2503fd821b0ed`
+- Preview: [Open the current SOL preview](https://sol-vercel-compatibility-test-3pb95kc2d-dicee-inked.vercel.app/)
+- Vercel deployment: `READY`; this is a preview deployment, not production.
+- Moonshine package: v0.1.6, the latest published upstream release checked on December 10, 2026.
 
-## Vercel project
+## Verification completed
 
-The Vercel project is named `sol-vercel-compatibility-test` and is associated with `DiceeInked/abyssalbar`. It is a preview/compatibility project, not a production release.
+GitHub Actions run #19 passed all 26 tests, including three new Moonshine integration checks:
 
-The project Root Directory is `SOL`, and `SOL/vercel.json` configures the cross-origin isolation headers. The preview for commit `64f7073` reached `READY`. Preview URL: `https://sol-vercel-compatibility-test-k5ntvljy4-dicee-inked.vercel.app/`. It is a branch preview, not a production deployment.
+1. The actual compiled WASM module's English medium-streaming manifest includes `decoder_kv_with_attention.ort` when timestamps are enabled and omits it otherwise.
+2. `MicTranscriber` forwards `word_timestamps` and the Jeff key term into the transcriber loader.
+3. `Transcriber` forwards the timestamp flag into native manifest lookup and passes the requested options into native construction.
 
-## Verified and failed milestones
+The separate build workflow also completed successfully: it applied the version-pinned patch, compiled the single-threaded WASM package, installed its generated files, and committed them to this feature branch.
 
-- **Live transcription:** passed the user's iPhone test. The model downloaded and accurately transcribed a live microphone test.
-- **Standalone word timestamps:** passed a separate iPhone compatibility test, returning individual word start/end positions.
-- **Previous integrated command attempt:** failed the user's iPhone test. The recognized SOL/SOUL trigger and command remained in the transcript, and no formatting appeared. This was not a successful milestone.
-- **Current Jeff command implementation:** updated in code, covered by automated tests, and deployed to a preview. It has **not yet been retested on the user's iPhone**.
-- **Video generation:** not implemented or tested.
+These checks prove the manifest and option-wiring path. They do **not** yet prove that a real iPhone recording returns populated word timings. The new preview has not yet passed the owner's iPhone acceptance test.
 
-## Current application state
+## Next iPhone acceptance test
 
-- `SOL/index.html` provides the minimal Start/Stop recording flow, live transcript display, and plain-text transcript download.
-- It imports the locally bundled `./moonshine/index.js` package and uses `MicTranscriber` with `ModelArch.MediumStreaming`.
-- The bundled Moonshine package remains SIMD-enabled and single-threaded.
-- The app retains completed `TranscriptLine` objects from Moonshine's `onLine` callback, including their `words` arrays and word-level timestamps.
-- `transcript-session.mjs` combines the completed-line words, checks line-level text/timing agreement and complete final-transcript coverage, and preserves the original transcript if the check fails.
-- `transcript-processor.mjs` reserves only `Jeff` followed by `bold`, `italic`, or `underline`. It removes the trigger and command from processed transcript text, applies formatting to the immediately preceding word, and retains the command word's timing reference for future echo substitution.
-- The app calls Moonshine's key-term feature with `Jeff` to encourage that spelling. This bias does not guarantee speech-recognition accuracy.
-- The result screen distinguishes missing or mismatched timing data from a case where timings are available but no Jeff command was recognized.
-- GitHub Actions run #17 for commit `64f7073` passed JavaScript syntax checks, Vercel configuration validation, and all 23 SOL unit tests.
+Open the preview on the iPhone, start a recording, and say these one at a time:
 
-## Current verification step
+| Spoken phrase | Expected result |
+| --- | --- |
+| `The word apple. Jeff bold.` | Only “apple” remains, in bold |
+| `This is interesting. Jeff italic.` | “interesting” is italic |
+| `Look at this. Jeff underline.` | “this” is underlined |
+| `My friend Jeff likes Google Slides.` | Ordinary text remains unchanged |
 
-Test the preview on the user's iPhone with these cases:
+Also try a command where Moonshine splits the trigger and command across separate completed lines.
 
-1. Say: `The word apple. Jeff bold.` Expected: "apple" is bold, and "Jeff bold" is removed.
-2. Say: `This is interesting. Jeff italic.` Expected: "interesting" is italic, and "Jeff italic" is removed.
-3. Say: `Look at this. Jeff underline.` Expected: "this" is underlined, and "Jeff underline" is removed.
-4. Say: `My friend Jeff likes Google Slides.` Expected: unchanged ordinary speech.
-5. Include a phrase where Moonshine splits the trigger and command across separate transcript lines.
-
-The result screen should make it clear whether processing was skipped because word timings were missing/mismatched or because no Jeff command was detected. Do not mark the command-processing milestone iPhone-verified until these tests pass on the actual device.
+A successful test should show that word timings were retained and that the supported commands were applied. If the result still says timings are missing, retain the exact status message and transcript; do not treat the command parser as the likely cause until timing data has been inspected.
 
 ## Not implemented yet
 
-- A shared microphone capture pipeline that preserves the original PCM recording as a second audio source.
+- A shared capture pipeline that preserves the original PCM recording separately from the transcription stream.
 - Pause shortening.
-- Synthetic narration generation and verified word alignment.
+- Synthetic narration and verified TTS word alignment.
 - Processed echo audio and command-word substitution.
 - The animated background and synchronized text renderer.
 - Final video encoding, download, and playback verification.

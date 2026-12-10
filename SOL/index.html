@@ -338,8 +338,8 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
 
       await withTimeout(
         mic.load(),
-        180000,
-        "The speech model did not finish loading within 3 minutes."
+        300000,
+        "The speech model did not finish loading within 5 minutes."
       );
       hideLoadingProgress();
       currentStage = "microphone";

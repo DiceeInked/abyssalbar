@@ -4,60 +4,52 @@
 **Technical plan:** `TECHNICAL-FOUNDATION.md`  
 **Current work branch:** `sol/transcript-processing`
 
-## Confirmed hosting and browser compatibility
+## Current implementation
 
-The project owner tested the following on an actual iPhone using separate Vercel compatibility pages:
+- `SOL/index.html` provides the minimal Start/Stop live-transcription interface and plain-text transcript download.
+- It uses the locally bundled Moonshine v0.1.6 SIMD-enabled, single-threaded WASM package with `ModelArch.MediumStreaming`.
+- The app configures `word_timestamps: "true"` and `keyterms: "Jeff"` before loading the model.
+- The bundled WASM binding has a version-pinned SOL patch. It forwards transcriber options through `MicTranscriber.options()` and includes `decoder_kv_with_attention.ort` in the streaming model manifest when word timestamps are enabled.
+- Completed Moonshine lines and their `words` arrays are passed to `transcript-session.mjs`. Timing coverage and text agreement are checked before the command parser can alter anything.
+- `transcript-processor.mjs` handles the Jeff bold/italic/underline commands and retains timestamps plus source references for future echo substitution.
+- If timings are missing or inconsistent, SOL preserves the original transcript and reports why formatting was skipped.
 
-- The Vercel origin returned the expected COOP/COEP headers.
-- Safari reported `crossOriginIsolated` and `SharedArrayBuffer` as available and created shared WebAssembly memory.
-- A separate multithreaded Moonshine v0.1.6 browser test loaded and transcribed microphone speech accurately.
-- A separate timestamp test returned words with individual start and end positions.
+## Verified
 
-These were separate compatibility tests. They do not prove that the main app has switched to the multithreaded package or preserves a separate original-audio recording.
+- The earlier separate iPhone tests verified cross-origin headers/shared WebAssembly memory, multithreaded compatibility, and standalone word timestamps. Those are separate test pages, not proof of the integrated app behavior.
+- The owner previously tested the main live-transcription page on iPhone and confirmed the model downloaded and recognized speech accurately. This was before the current timestamp-enabled package was deployed.
+- The prior integrated command attempt failed on iPhone because completed lines had no word timings. That is the issue the current build addresses.
+- The current Moonshine v0.1.6 build was rebuilt successfully by GitHub Actions from the pinned upstream tag after applying the SOL patch.
+- The actual compiled WASM module was loaded in Node CI. Its medium-streaming English manifest includes `decoder_kv_with_attention.ort` when the timestamp option is on and does not include that additional asset when the option is off.
+- CI verified that `MicTranscriber` forwards both `word_timestamps` and the Jeff key term into model loading, and that `Transcriber` passes the option into native manifest lookup and native model construction.
+- GitHub Actions run #19, commit `32f5209`, passed all 26 tests.
+- Vercel preview for commit `32f5209` reached `READY`: https://sol-vercel-compatibility-test-3pb95kc2d-dicee-inked.vercel.app/
 
-## Vercel project
+## Not yet verified
 
-The Vercel project is named `sol-vercel-compatibility-test` and is associated with `DiceeInked/abyssalbar`. It is a preview/compatibility project, not a production release.
+The latest timestamp-enabled preview has **not** yet been tested on the owner's iPhone. Automated manifest tests prove that the correct attention decoder is requested, but do not prove that the browser downloads the asset successfully, the native model constructs successfully on iPhone, or real captured speech produces populated `words` arrays.
 
-The project Root Directory is `SOL`, and `SOL/vercel.json` configures the cross-origin isolation headers. The preview for commit `64f7073` reached `READY`. Preview URL: `https://sol-vercel-compatibility-test-k5ntvljy4-dicee-inked.vercel.app/`. It is a branch preview, not a production deployment.
+The command-processing milestone remains open until a real-device recording confirms word timings and Jeff formatting work end to end.
 
-## Verified and failed milestones
+## Next acceptance test
 
-- **Live transcription:** passed the user's iPhone test. The model downloaded and accurately transcribed a live microphone test.
-- **Standalone word timestamps:** passed a separate iPhone compatibility test, returning individual word start/end positions.
-- **Previous integrated command attempt:** failed the user's iPhone test. The recognized SOL/SOUL trigger and command remained in the transcript, and no formatting appeared. This was not a successful milestone.
-- **Current Jeff command implementation:** updated in code, covered by automated tests, and deployed to a preview. It has **not yet been retested on the user's iPhone**.
-- **Video generation:** not implemented or tested.
+On the latest preview, record each phrase separately:
 
-## Current application state
+1. `The word apple. Jeff bold.` Expected: “apple” is bold; the command words disappear.
+2. `This is interesting. Jeff italic.` Expected: “interesting” is italic.
+3. `Look at this. Jeff underline.` Expected: “this” is underlined.
+4. `My friend Jeff likes Google Slides.` Expected: ordinary speech remains unchanged.
+5. Try a case where Moonshine splits the trigger and command across completed lines.
 
-- `SOL/index.html` provides the minimal Start/Stop recording flow, live transcript display, and plain-text transcript download.
-- It imports the locally bundled `./moonshine/index.js` package and uses `MicTranscriber` with `ModelArch.MediumStreaming`.
-- The bundled Moonshine package remains SIMD-enabled and single-threaded.
-- The app retains completed `TranscriptLine` objects from Moonshine's `onLine` callback, including their `words` arrays and word-level timestamps.
-- `transcript-session.mjs` combines the completed-line words, checks line-level text/timing agreement and complete final-transcript coverage, and preserves the original transcript if the check fails.
-- `transcript-processor.mjs` reserves only `Jeff` followed by `bold`, `italic`, or `underline`. It removes the trigger and command from processed transcript text, applies formatting to the immediately preceding word, and retains the command word's timing reference for future echo substitution.
-- The app calls Moonshine's key-term feature with `Jeff` to encourage that spelling. This bias does not guarantee speech-recognition accuracy.
-- The result screen distinguishes missing or mismatched timing data from a case where timings are available but no Jeff command was recognized.
-- GitHub Actions run #17 for commit `64f7073` passed JavaScript syntax checks, Vercel configuration validation, and all 23 SOL unit tests.
+A successful result should state that word timings were retained and show the expected formatting. If the result still reports missing timings, capture its exact status text and transcript for the next diagnosis.
 
-## Current verification step
+## Next engineering milestones
 
-Test the preview on the user's iPhone with these cases:
+1. Confirm timestamp-enabled real-device transcription and Jeff command processing.
+2. Preserve the original PCM recording alongside transcription using one shared microphone capture pipeline.
+3. Add conservative pause processing and a shared edit timeline.
+4. Verify that the compiled WASM actually includes working TTS and synthesize a known test phrase.
+5. Build the processed echo layer and command-word substitution.
+6. Build the synchronized text/vortex renderer and real video export.
 
-1. Say: `The word apple. Jeff bold.` Expected: "apple" is bold, and "Jeff bold" is removed.
-2. Say: `This is interesting. Jeff italic.` Expected: "interesting" is italic, and "Jeff italic" is removed.
-3. Say: `Look at this. Jeff underline.` Expected: "this" is underlined, and "Jeff underline" is removed.
-4. Say: `My friend Jeff likes Google Slides.` Expected: unchanged ordinary speech.
-5. Include a phrase where Moonshine splits the trigger and command across separate transcript lines.
-
-The result screen should make it clear whether processing was skipped because word timings were missing/mismatched or because no Jeff command was detected. Do not mark the command-processing milestone iPhone-verified until these tests pass on the actual device.
-
-## Not implemented yet
-
-- A shared microphone capture pipeline that preserves the original PCM recording as a second audio source.
-- Pause shortening.
-- Synthetic narration generation and verified word alignment.
-- Processed echo audio and command-word substitution.
-- The animated background and synchronized text renderer.
-- Final video encoding, download, and playback verification.
+No TTS, original-PCM archive, echo layer, pause trimming, animated renderer, or video export is implemented yet.
