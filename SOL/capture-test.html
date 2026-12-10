@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050508">
+<title>SOL | Shared Capture Test</title>
+<style>
+:root{color-scheme:dark;--bg:#050508;--fg:#f5f5f7;--muted:#92929b;--line:#292930;--accent:#00ffc8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg)}
+body{min-height:100svh;color:var(--fg);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.shell{width:min(700px,100%);margin:auto;padding:calc(20px + env(safe-area-inset-top,0px)) 20px calc(25px + env(safe-area-inset-bottom,0px))}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:32px}
+a{color:var(--muted);text-decoration:none;font-size:12px}
+.brand{font-size:12px;font-weight:800;letter-spacing:.22em}
+h1{font-size:clamp(27px,7vw,38px);font-weight:580;letter-spacing:-.04em;margin:0 0 8px}
+.note{font-size:12px;color:var(--muted);margin:0 0 24px}
+.status{font-size:12px;color:var(--accent);min-height:22px;margin:0 0 12px}
+.panel{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:17px 0;margin:16px 0}
+.transcript{min-height:110px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:18px}
+.placeholder{color:#71717b}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.metric{padding:12px;border:1px solid var(--line);border-radius:10px;background:#0c0c11}
+.metric span{display:block;color:var(--muted);font-size:10px}
+.metric strong{display:block;margin-top:3px;font-size:16px;font-variant-numeric:tabular-nums}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+button{min-height:48px;padding:0 18px;border:1px solid var(--line);border-radius:10px;background:#111116;color:var(--fg);font:650 13px system-ui}
+button.primary{background:var(--accent);border-color:var(--accent);color:#001a14}
+button:disabled{opacity:.35}
+#error{display:none;margin:12px 0;padding:12px;border:1px solid #63383d;border-radius:9px;color:#ffd0d4;font-size:12px;overflow-wrap:anywhere}
+#details{display:none;color:var(--muted);font-size:11px}
+code{color:var(--accent)}
+footer{margin-top:28px;color:#65656e;font-size:10px}
+</style>
+</head>
+<body>
+<div class="shell">
+<header><a href="./">← SOL main test</a><div class="brand">SOL / CAPTURE</div></header>
+<main>
+<h1>Shared microphone test</h1>
+<p class="note">Experimental test page. One microphone stream is captured once. A saved copy of the original mono PCM is kept in memory, while a resampled copy is sent to Moonshine.</p>
+<p class="status" id="status" role="status" aria-live="polite">Press Start to load the model and begin capture.</p>
+<div id="error" role="alert"></div>
+<div class="panel">
+<div class="transcript placeholder" id="transcript">Your recognized speech will appear here.</div>
+</div>
+<div class="grid">
+<div class="metric"><span>Captured duration</span><strong id="duration">0.00 s</strong></div>
+<div class="metric"><span>Original sample rate</span><strong id="sampleRate">—</strong></div>
+<div class="metric"><span>Original PCM samples</span><strong id="samples">0</strong></div>
+<div class="metric"><span>Audio chunks</span><strong id="chunks">0</strong></div>
+<div class="metric"><span>Moonshine input</span><strong id="modelSamples">0 @ 16 kHz</strong></div>
+<div class="metric"><span>Capture method</span><strong id="captureMode">—</strong></div>
+</div>
+<div class="actions">
+<button class="primary" id="start" type="button">Start capture</button>
+<button id="stop" type="button" disabled>Stop capture</button>
+</div>
+<div class="actions">
+<button id="downloadAudio" type="button" disabled>Download original audio (.wav)</button>
+<button id="downloadText" type="button" disabled>Download transcript (.txt)</button>
+</div>
+<details id="details">
+<summary>Capture details</summary>
+<pre id="detailText" style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit"></pre>
+</details>
+</main>
+<footer>This experiment uses one microphone permission and one AudioContext. Audio stays in this browser session. The WAV download is created only when you tap its button.</footer>
+</div>
+<script type="module">
+import { SharedCaptureSession } from "./shared-capture-session.mjs";
+import { processCompletedTranscriptLines } from "./transcript-session.mjs";
+
+const $ = id => document.getElementById(id);
+const status = $("status");
+const errorBox = $("error");
+const startButton = $("start");
+const stopButton = $("stop");
+const transcriptNode = $("transcript");
+const downloadAudioButton = $("downloadAudio");
+const downloadTextButton = $("downloadText");
+const lines = [];
+let session = null;
+let finalTranscript = "";
+
+function setStatus(message) { status.textContent = message; }
+function showError(error) {
+  errorBox.style.display = "block";
+  errorBox.textContent = error?.message || String(error);
+  console.error("SOL shared capture:", error);
+}
+function updateStats(stats) {
+  $("duration").textContent = stats.durationSeconds.toFixed(2) + " s";
+  $("sampleRate").textContent = stats.sampleRate ? stats.sampleRate.toLocaleString() + " Hz" : "—";
+  $("samples").textContent = stats.sampleCount.toLocaleString();
+  $("chunks").textContent = stats.chunkCount.toLocaleString();
+  $("modelSamples").textContent = stats.resampledSampleCount.toLocaleString() + " @ 16 kHz";
+  $("captureMode").textContent = stats.captureMode || "—";
+}
+function updateTranscript(text) {
+  transcriptNode.textContent = text || "Listening…";
+  transcriptNode.classList.toggle("placeholder", !text);
+}
+function encodeWav(samples, sampleRate) {
+  const bytesPerSample = 2;
+  const buffer = new ArrayBuffer(44 + samples.length * bytesPerSample);
+  const view = new DataView(buffer);
+  const writeString = (offset, value) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  writeString(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * bytesPerSample, true);
+  writeString(8, "WAVE");
+  writeString(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * bytesPerSample, true);
+  view.setUint16(32, bytesPerSample, true);
+  view.setUint16(34, 16, true);
+  writeString(36, "data");
+  view.setUint32(40, samples.length * bytesPerSample, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const sample = Math.max(-1, Math.min(1, samples[i] || 0));
+    view.setInt16(offset, sample < 0 ? sample * 32768 : sample * 32767, true);
+    offset += 2;
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+startButton.addEventListener("click", async () => {
+  if (session) return;
+  errorBox.style.display = "none";
+  lines.length = 0;
+  finalTranscript = "";
+  downloadAudioButton.disabled = true;
+  downloadTextButton.disabled = true;
+  startButton.disabled = true;
+  stopButton.disabled = true;
+  setStatus("Loading Moonshine model…");
+
+  session = new SharedCaptureSession({
+    onProgress: (fraction, file) => {
+      setStatus(file ? "Loading " + file + "…" : "Loading Moonshine model…");
+    },
+    onText: updateTranscript,
+    onLine: line => {
+      lines.push(line);
+      updateTranscript(lines.map(item => item.text).join(" "));
+    },
+    onError: showError,
+    onAudioStats: updateStats
+  });
+
+  try {
+    await session.load();
+    setStatus("Requesting microphone permission…");
+    await session.start();
+    updateStats(session.getStats());
+    setStatus("Recording. Speak normally, then press Stop.");
+    stopButton.disabled = false;
+  } catch (error) {
+    showError(error);
+    setStatus("Capture could not start.");
+    try { await session.stop(); } catch (_) {}
+    session = null;
+    startButton.disabled = false;
+    stopButton.disabled = true;
+  }
+});
+
+stopButton.addEventListener("click", async () => {
+  if (!session) return;
+  stopButton.disabled = true;
+  setStatus("Finishing audio and flushing the final transcript…");
+  try {
+    const recording = await session.stop();
+    window.lastRecording = recording;
+    const processed = processCompletedTranscriptLines(lines, lines.map(x => x.text).join(" "));
+    finalTranscript = processed.transcriptText;
+    transcriptNode.textContent = finalTranscript || "No speech was recognized.";
+    transcriptNode.classList.toggle("placeholder", !finalTranscript);
+    $("detailText").textContent = JSON.stringify({
+      captureMode: session.getStats().captureMode,
+      sampleRate: recording.sampleRate,
+      sampleCount: recording.sampleCount,
+      durationSeconds: recording.durationSeconds,
+      chunkCount: recording.chunkCount,
+      resampledSamplesFedToMoonshine: session.getStats().resampledSampleCount,
+      linesReceived: lines.length,
+      timingCoverage: processed.timingCoverage,
+      timingsAvailable: processed.timingsAvailable,
+      timingIssue: processed.timingIssue
+    }, null, 2);
+    $("details").style.display = "block";
+    downloadAudioButton.disabled = recording.sampleCount === 0;
+    downloadTextButton.disabled = !finalTranscript;
+    updateStats(session.getStats());
+    setStatus(recording.sampleCount
+      ? "Capture complete. Original PCM is preserved in memory."
+      : "No microphone samples were captured.");
+  } catch (error) {
+    showError(error);
+    setStatus("Capture stopped with an error.");
+  }
+  session = null;
+  startButton.disabled = false;
+});
+
+downloadAudioButton.addEventListener("click", () => {
+  if (!session && window.lastRecording?.audio?.length) {
+    const recording = window.lastRecording;
+    downloadBlob(encodeWav(recording.audio, recording.sampleRate), "sol-original-capture.wav");
+  }
+});
+downloadTextButton.addEventListener("click", () => {
+  if (finalTranscript) {
+    downloadBlob(new Blob([finalTranscript + "\n"], { type: "text/plain;charset=utf-8" }), "sol-transcript.txt");
+  }
+});
+
+</script>
+</body>
+</html>

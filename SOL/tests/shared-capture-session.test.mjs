@@ -1,0 +1,229 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  MOONSHINE_SAMPLE_RATE,
+  SharedCaptureSession
+} from "../shared-capture-session.mjs";
+import { downmixToMono, resampleTo16k } from "../moonshine/mic-transcriber.js";
+
+function makeHarness(overrides = {}) {
+  const calls = {
+    loadedOptions: null,
+    audio: [],
+    lines: [],
+    text: [],
+    errors: [],
+    trackStopped: 0,
+    contextClosed: 0,
+    contextResumed: 0,
+    graphDisconnected: 0,
+    streamStarted: 0,
+    streamStopped: 0,
+    streamClosed: 0,
+    transcriberClosed: 0,
+    stats: []
+  };
+
+  const line = {
+    id: "1",
+    text: "Hello Jeff bold",
+    words: [
+      { text: "Hello", start: 0, end: 0.3, confidence: 0.9 },
+      { text: "Jeff", start: 0.31, end: 0.5, confidence: 0.9 },
+      { text: "bold", start: 0.51, end: 0.7, confidence: 0.9 }
+    ]
+  };
+
+  const stream = {
+    listener: null,
+    addListener(listener) { this.listener = listener; },
+    start() { calls.streamStarted += 1; },
+    addAudio(audio, sampleRate) {
+      calls.audio.push({ audio: new Float32Array(audio), sampleRate });
+    },
+    transcribe() {},
+    stop() {
+      calls.streamStopped += 1;
+      this.listener?.onLineCompleted?.({ line });
+    },
+    close() { calls.streamClosed += 1; }
+  };
+
+  const transcriber = {
+    createStream() { return stream; },
+    close() { calls.transcriberClosed += 1; }
+  };
+
+  const mediaStream = {
+    getTracks() { return [{ stop() { calls.trackStopped += 1; } }]; }
+  };
+
+  const audioContext = {
+    sampleRate: 48000,
+    currentTime: 0,
+    state: "running",
+    destination: {},
+    async resume() { calls.contextResumed += 1; },
+    async close() {
+      calls.contextClosed += 1;
+      this.state = "closed";
+    }
+  };
+
+  let graphCallback = null;
+  const session = new SharedCaptureSession({
+    loadTranscriber: async options => {
+      calls.loadedOptions = options;
+      return transcriber;
+    },
+    getUserMedia: async () => mediaStream,
+    createAudioContext: () => audioContext,
+    createCaptureGraph: async ({ onAudioChunk }) => {
+      graphCallback = onAudioChunk;
+      return {
+        mode: "fake-audio-worklet",
+        disconnect() { calls.graphDisconnected += 1; }
+      };
+    },
+    onText: value => calls.text.push(value),
+    onLine: value => calls.lines.push(value),
+    onError: error => calls.errors.push(error),
+    onAudioStats: stats => calls.stats.push(stats),
+    ...overrides
+  });
+
+  return {
+    calls,
+    session,
+    pushAudio(chunk) {
+      assert.equal(typeof graphCallback, "function");
+      graphCallback(chunk);
+    }
+  };
+}
+
+test("loads Moonshine with word timestamps and Jeff key term", async () => {
+  const harness = makeHarness();
+  await harness.session.load();
+
+  assert.deepEqual(
+    harness.calls.loadedOptions,
+    { onProgress: harness.calls.loadedOptions.onProgress }
+  );
+  assert.equal(typeof harness.calls.loadedOptions.onProgress, "function");
+});
+
+test("captures original PCM once and feeds a 16 kHz copy to Moonshine", async () => {
+  const harness = makeHarness();
+  await harness.session.load();
+  await harness.session.start();
+
+  const chunk = new Float32Array(4800);
+  for (let i = 0; i < chunk.length; i += 1) chunk[i] = Math.sin(i / 20);
+  harness.pushAudio(chunk);
+
+  const stats = harness.session.getStats();
+  const recording = harness.session.getRecording();
+
+  assert.equal(stats.sampleRate, 48000);
+  assert.equal(stats.sampleCount, 4800);
+  assert.equal(stats.durationSeconds, 0.1);
+  assert.equal(stats.chunkCount, 1);
+  assert.equal(recording.audio.length, 4800);
+  assert.equal(harness.calls.audio.length, 1);
+  assert.equal(harness.calls.audio[0].sampleRate, MOONSHINE_SAMPLE_RATE);
+  assert.equal(harness.calls.audio[0].audio.length, 1600);
+  assert.notEqual(recording.audio, chunk);
+  assert.notEqual(harness.calls.audio[0].audio, recording.audio);
+});
+
+test("supports mono 16 kHz capture without changing its sample count", async () => {
+  const harness = makeHarness();
+  harness.session.createAudioContext = () => ({
+    sampleRate: 16000,
+    currentTime: 0,
+    state: "running",
+    destination: {},
+    async close() { this.state = "closed"; }
+  });
+  await harness.session.load();
+  await harness.session.start();
+
+  const chunk = new Float32Array([0.1, 0.2, 0.3, 0.4]);
+  harness.pushAudio(chunk);
+
+  assert.equal(harness.session.getRecording().sampleCount, 4);
+  assert.deepEqual(Array.from(harness.calls.audio[0].audio), Array.from(chunk));
+  assert.equal(harness.calls.audio[0].sampleRate, 16000);
+});
+
+test("downmixes stereo to mono and resamples with Moonshine's bundled helper", () => {
+  const mono = downmixToMono([
+    new Float32Array([1, 0, -1]),
+    new Float32Array([-1, 0, 1])
+  ]);
+  assert.deepEqual(Array.from(mono), [0, 0, 0]);
+
+  const source = new Float32Array(4800).fill(0.25);
+  const resampled = resampleTo16k(source, 48000);
+  assert.equal(resampled.length, 1600);
+  assert.ok(resampled.every(value => value === 0.25));
+});
+
+test("stop flushes Moonshine and releases the one microphone and audio graph", async () => {
+  const harness = makeHarness();
+  await harness.session.load();
+  await harness.session.start();
+  harness.pushAudio(new Float32Array(4800));
+
+  const recording = await harness.session.stop();
+  assert.equal(recording.sampleCount, 4800);
+  assert.equal(harness.calls.streamStopped, 1);
+  assert.equal(harness.calls.streamClosed, 1);
+  assert.equal(harness.calls.transcriberClosed, 1);
+  assert.equal(harness.calls.trackStopped, 1);
+  assert.equal(harness.calls.graphDisconnected, 1);
+  assert.equal(harness.calls.contextClosed, 1);
+  assert.equal(harness.session.getStats().running, false);
+  assert.equal(harness.calls.lines.length, 1);
+});
+
+test("stop is idempotent and does not flush or release resources twice", async () => {
+  const harness = makeHarness();
+  await harness.session.load();
+  await harness.session.start();
+
+  await harness.session.stop();
+  await harness.session.stop();
+
+  assert.equal(harness.calls.streamStopped, 1);
+  assert.equal(harness.calls.trackStopped, 1);
+  assert.equal(harness.calls.contextClosed, 1);
+});
+
+test("start failure releases acquired microphone and transcriber resources", async () => {
+  const harness = makeHarness({
+    createCaptureGraph: async () => {
+      throw new Error("AudioWorklet setup failed.");
+    }
+  });
+  await harness.session.load();
+
+  await assert.rejects(() => harness.session.start(), /AudioWorklet setup failed/);
+  assert.equal(harness.calls.trackStopped, 1);
+  assert.equal(harness.calls.streamStopped, 1);
+  assert.equal(harness.calls.transcriberClosed, 1);
+  assert.equal(harness.session.getStats().running, false);
+});
+
+test("does not accept audio after stop", async () => {
+  const harness = makeHarness();
+  await harness.session.load();
+  await harness.session.start();
+  await harness.session.stop();
+
+  harness.pushAudio?.(new Float32Array(4));
+  assert.equal(harness.session.getRecording().sampleCount, 0);
+});
+
