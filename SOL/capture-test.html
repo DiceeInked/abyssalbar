@@ -105,6 +105,27 @@ function updateTranscript(text) {
   transcriptNode.textContent = text || "Listening…";
   transcriptNode.classList.toggle("placeholder", !text);
 }
+function renderFormattedWords(words) {
+  transcriptNode.replaceChildren();
+  let previousWord = null;
+
+  for (const word of words) {
+    if (previousWord &&
+        needsSpaceBetweenTimedWords(previousWord.text, word.text)) {
+      transcriptNode.appendChild(document.createTextNode(" "));
+    }
+
+    const span = document.createElement("span");
+    span.textContent = word.text;
+    if (word.formatting?.bold) span.style.fontWeight = "750";
+    if (word.formatting?.italic) span.style.fontStyle = "italic";
+    if (word.formatting?.underline) span.style.textDecoration = "underline";
+    transcriptNode.appendChild(span);
+    previousWord = word;
+  }
+
+  transcriptNode.classList.toggle("placeholder", words.length === 0);
+}
 function encodeWav(samples, sampleRate) {
   const bytesPerSample = 2;
   const buffer = new ArrayBuffer(44 + samples.length * bytesPerSample);
