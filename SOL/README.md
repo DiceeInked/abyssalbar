@@ -279,7 +279,7 @@ These details should be decided during development rather than silently assumed:
 
 The separate build workflow successfully applied the pinned Moonshine patch, compiled the single-threaded WASM package, installed the generated files, and committed them to this feature branch.
 
-GitHub Actions run #22 passed all 28 tests, including checks against the actual compiled WASM module:
+GitHub Actions run #23 passed all 28 tests, including checks against the actual compiled WASM module:
 
 1. Timestamp-enabled English medium-streaming model manifests include `decoder_kv_with_attention.ort`; manifests without timestamps omit it.
 2. `MicTranscriber` forwards `word_timestamps` and the Jeff key term into model loading.
