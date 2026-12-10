@@ -3,7 +3,8 @@
 **Project specification and implementation notes**  
 **Status:** Minimal live-transcription prototype under development  
 **Project location:** `SOL/` in the Abyssal Bar repository  
-**Name:** SOL is a working name.
+**Name:** SOL is a working name.  
+**Project decisions and continuity:** `PROJECT-CONTEXT.md`
 
 SOL is a minimal, iPhone-first speech-to-video creation tool. The user speaks, SOL transcribes the recording, interprets short spoken formatting commands, and creates a finished video with kinetic text, synthetic narration, and a quiet processed version of the user's voice.
 
@@ -171,17 +172,18 @@ The exact button layout, typography, recording indicator, and theme-selection in
 
 The following is a possible implementation approach, not a requirement to use every specific technology.
 
-| Part | Possible technology or approach |
+| Part | Current intended browser-side approach |
 | --- | --- |
-| Microphone recording | Browser microphone access and MediaRecorder |
-| Transcription | A reliable speech-to-text service |
-| Word timestamps | Transcription with word-level timing, or a separate alignment step |
-| Command interpretation | A small parser that recognizes the reserved Jeff trigger and one-word commands |
-| Synthetic narration | A configurable text-to-speech service |
-| Voice processing | Web Audio API filters, bitcrushing, and mixing |
-| Animated background | Canvas or WebGL, driven by audio intensity |
-| Text animation | Canvas or another renderable text layer |
-| Video export | Combine rendered visuals and mixed audio into a video file |
+| Hosting and source control | GitHub repository and GitHub Actions; Vercel static hosting/deployments |
+| Microphone recording | One `getUserMedia` stream and one Web Audio capture graph |
+| Transcription | Bundled Moonshine WASM running locally in the browser |
+| Word timestamps | Moonshine `word_timestamps` with the streaming attention decoder; validate alignment before timeline use |
+| Command interpretation | Small local parser for the reserved Jeff trigger and one-word commands |
+| Synthetic narration | Bundled Moonshine TTS candidate; verify real PCM synthesis before committing to it |
+| Voice processing | Web Audio API / offline audio processing, filters, bitcrushing, and mixing |
+| Animated background | Canvas or WebGL, driven by the final audio-energy envelope |
+| Text animation | Canvas text rendered from the shared project timeline |
+| Video export | Browser-side WebCodecs with a local MP4 muxer when supported; feature-detected MediaRecorder fallback |
 
 ### Timing and audio alignment
 
@@ -195,7 +197,7 @@ The final renderer should use one shared timeline for text, background animation
 
 ### iPhone browser compatibility
 
-The application must feature-detect browser capabilities rather than assume every API or codec is available. Recording, audio processing, speech recognition, and video encoding should each have a tested fallback or a clear compatibility message.
+The application must feature-detect browser capabilities rather than assume every API or codec is available. Recording, audio processing, speech recognition, and video encoding should each have a tested fallback or a clear compatibility message. WebCodecs is a promising current export path, but it does not create MP4 containers by itself; a browser-side muxer is needed. MediaRecorder remains a candidate fallback, with its actual MIME type checked at runtime.
 
 The built-in browser speech-recognition API should not be the only transcription path. Its availability and behavior vary between browsers, and it is not reliable enough to make it the foundation of SOL's iPhone experience.
 
@@ -237,8 +239,8 @@ The final goal is to implement the complete intended experience, not to stop per
 
 These details should be decided during development rather than silently assumed:
 
-- Which transcription service provides the best accuracy and word-level timing for the cost and privacy trade-offs.
-- Which text-to-speech provider or voices can deliver the intentionally robotic sound and useful customization.
+- Whether the bundled Moonshine transcription and timestamp path is sufficiently accurate and reliable on the target iPhone.
+- Whether the bundled Moonshine TTS and an English catalog voice can deliver the intentionally robotic sound and useful customization.
 - How the user customizes the synthetic voice.
 - How aggressively long pauses should be shortened and how intentional pauses are preserved.
 - Whether filler words or repeated words are ever removed.
@@ -255,6 +257,7 @@ These details should be decided during development rather than silently assumed:
 # SOL implementation status
 
 **Product specification:** sections 1–11 above  
+**Project decisions and continuity:** `PROJECT-CONTEXT.md`  
 **Technical architecture:** `TECHNICAL-FOUNDATION.md`  
 **Transcript-processing details:** `TRANSCRIPT-PROCESSING.md`  
 **Active development branch:** `sol/transcript-processing`
@@ -286,10 +289,10 @@ The new adapter has passed automated regression tests, including a simulation of
 
 ## Latest code verification
 
-- Latest transcript-logic commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e`; current branch documentation commit: `e4efa77522dc654c7f6a4bec7d09c47a7967c8c1`
-- GitHub Actions run #31 passed all 35 tests, including the repeated real-world command regression.
+- Latest transcript-logic commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e`; current branch head at the latest audit: `b998d51e3ba46b380e801a5d9d2d06ffab4fc2ca`
+- GitHub Actions run #32 passed all 35 tests, including the repeated real-world command regression.
 - The tests include the actual compiled Moonshine WASM timestamp manifest, options forwarding, TTS/G2P exports, the English Kokoro voice manifest, transcript parsing, token-level timing reconciliation, partial timing, punctuation preservation, and the repeated real-world command test.
-- The latest branch preview reached `READY`: [Open the SOL preview](https://sol-vercel-compatibility-test-j36b0nqe6-dicee-inked.vercel.app/).
+- The latest branch preview reached `READY`: [Open the SOL preview](https://sol-vercel-compatibility-test-7wpgnfz4c-dicee-inked.vercel.app/).
 - This is a development preview, not a production release.
 
 Automated tests prove the deterministic code paths. They do not prove that this latest adapter now behaves correctly with real iPhone microphone data.

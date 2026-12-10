@@ -2,6 +2,7 @@
 
 **Product:** SOL, the iPhone-first spoken speech-to-video creator  
 **Product specification:** `README.md`  
+**Project decisions and continuity:** `PROJECT-CONTEXT.md`  
 **Current branch:** `sol/transcript-processing`  
 **Deployment:** Vercel static preview, with the project root set to `SOL/`  
 **Primary target:** iPhone Safari
@@ -116,6 +117,20 @@ Planned approach:
 
 This is a planned replacement for the current `MicTranscriber`-owned capture, not something already implemented.
 
+### Pinned Moonshine API findings
+
+Inspection of the pinned v0.1.6 WASM source confirms the required lower-level pieces exist:
+
+- `Transcriber.load({ language, modelArch, options })` loads the model and passes native options such as `word_timestamps`.
+- `Transcriber.createStream()` creates a streaming session.
+- `Stream.addAudio(Float32Array, 16000)` accepts mono float PCM.
+- `Stream.transcribe()` emits transcript events; `Stream.stop()` flushes the active line before completion.
+- The existing `MicTranscriber` uses this same lower-level stream, but opens and owns its own microphone and AudioContext.
+
+Therefore, the shared-capture milestone should use `Transcriber` + `Stream` directly rather than opening one microphone for Moonshine and another for an independent recorder. Preserve each incoming mono capture chunk before resampling; feed a resampled copy to Moonshine. Keep chunk sample counts as the timing clock. This conclusion is based on the pinned source, not on a finished SOL implementation.
+
+Reference: [Moonshine v0.1.6 Transcriber](https://github.com/moonshine-ai/moonshine/blob/v0.1.6/language-bindings/wasm/src/transcriber.ts), [Stream](https://github.com/moonshine-ai/moonshine/blob/v0.1.6/language-bindings/wasm/src/stream.ts), and [MicTranscriber](https://github.com/moonshine-ai/moonshine/blob/v0.1.6/language-bindings/wasm/src/mic-transcriber.ts).
+
 ## 8. Synthetic narration
 
 The compiled single-threaded WASM module has been verified in CI to expose its TTS and G2P APIs. CI also verifies that the English Kokoro voice catalog returns entries and that a selected English voice resolves to a non-empty asset manifest.
@@ -129,6 +144,14 @@ Still required:
 - Decide whether TTS can be aligned reliably by re-transcribing its output, or whether a forced-alignment mechanism is required.
 
 The default should be a catalog synthetic voice, not voice cloning. The original recording is intended for the quieter processed secondary layer.
+
+### TTS API finding
+
+The pinned v0.1.6 `TextToSpeech` API exposes `synthesize(text)`, which returns mono `Float32Array` PCM and a sample rate without playing it. `say(text)` is the playback-oriented method. For final rendering, use `synthesize()` and schedule or mix its returned samples on the shared timeline; do not use a method that plays through the device speakers as the composition engine.
+
+The documented example uses `new TextToSpeech().language('en_us').voice('kokoro_af_heart')`. Treat that voice as a test candidate only, not a locked product choice. A real synthesis gate must call `load()`, synthesize known text, validate finite/non-empty samples and sample rate, and play the result on the target iPhone.
+
+Reference: [Moonshine v0.1.6 TextToSpeech](https://github.com/moonshine-ai/moonshine/blob/v0.1.6/language-bindings/wasm/src/text-to-speech.ts).
 
 ## 9. Processed echo and shared timeline
 
@@ -161,9 +184,25 @@ The eventual renderer should:
 - Use a deterministic frame clock during export.
 - Render at a fixed output resolution and frame rate.
 
-The first browser-native export approach should feature-detect `canvas.captureStream()`, `MediaStreamAudioDestinationNode`, and supported `MediaRecorder` MIME types. Do not hardcode one container without testing Safari support. Verify that the exported file is non-empty, contains both audio layers and the video track, and plays outside the SOL page.
+### Current Safari export research
 
-No real video renderer or export pipeline is implemented yet.
+Two browser-only export paths deserve a small iPhone proof-of-concept before choosing the production renderer:
+
+1. **WebCodecs path:** Safari 26.0 added `AudioEncoder` and `AudioDecoder` support to WebCodecs. Video and audio frames can be encoded separately with explicit timestamps, which suits SOL's shared timeline. However, WebCodecs does not mux a playable MP4 container; a browser-side muxer library is also required. Feature-detect `VideoEncoder`, `AudioEncoder`, and successful `isConfigSupported()` results, and test the exact H.264/AAC configurations on-device.
+2. **MediaRecorder fallback:** WebKit documents Safari's MediaRecorder support for MP4 with H.264 video and AAC audio. A canvas video track can be combined with a Web Audio `MediaStreamAudioDestinationNode` track and passed to MediaRecorder. Check `MediaRecorder.isTypeSupported()`, handle runtime recorder errors, and verify the resulting file. A positive MIME support check is not a guarantee that recording will succeed under all resource conditions.
+
+`canvas.captureStream()` and `MediaStreamAudioDestinationNode` are practical ingredients for the fallback. Do not rely on manual `requestFrame()` for deterministic export without checking compatibility because that method is not universally available. If WebCodecs is used, generate frames from an explicit timeline and encode audio/video with matching timestamps.
+
+References:
+- [WebKit: Safari 26.0 features](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/)
+- [MDN: WebCodecs API](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API)
+- [MDN: WebCodecs video/container/muxing concepts](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API/Video_processing_concepts)
+- [WebKit: MediaRecorder API](https://webkit.org/blog/11353/)
+- [MDN: MediaRecorder MIME detection](https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder/isTypeSupported_static)
+- [MDN: canvas.captureStream()](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/captureStream)
+- [MDN: MediaStreamAudioDestinationNode](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamAudioDestinationNode)
+
+No real video renderer or export pipeline is implemented yet. These are researched implementation candidates, not verified SOL features.
 
 ## 11. Storage and privacy
 
@@ -191,13 +230,14 @@ The current suite covers:
 - Duplicate line ids and malformed input.
 - The repeated `Testing testing one two three Jeff ...` pattern from the latest iPhone test.
 
-The latest successful run (#30, commit `c3464f4`) passed 35 tests before the repeated-phrase regression was added. The new test run is the latest verification gate for the current implementation.
+The latest verified workflow run (#32, branch head `b998d51`) passed all 35 tests, including the repeated-phrase regression. The latest Vercel preview for that same branch head reached `READY`.
 
 Automated CI does not prove real iPhone microphone behavior. Maintain a repeatable iPhone acceptance checklist and do not mark a feature device-verified without the actual device test.
 
 ## 13. Current implementation findings
 
 - `SOL/index.html` remains the compact mobile Start/Stop transcription UI.
+- Website development/hosting tools are GitHub and Vercel only. There is no Supabase project or separate application backend in the current architecture.
 - The app uses the patched local Moonshine v0.1.6 single-threaded WASM bundle and the MediumStreaming model.
 - The timestamp-enabled English streaming manifest includes `decoder_kv_with_attention.ort`.
 - `MicTranscriber.options()` forwards `word_timestamps` and `keyterms: Jeff`.

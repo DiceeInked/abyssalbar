@@ -1,13 +1,14 @@
 # SOL development status
 
 **Product specification:** `README.md`  
+**Project decisions and continuity:** `PROJECT-CONTEXT.md`  
 **Technical plan:** `TECHNICAL-FOUNDATION.md`  
 **Transcript implementation notes:** `TRANSCRIPT-PROCESSING.md`  
 **Active branch:** `sol/transcript-processing`
 
 ## Latest code state
 
-- Transcript logic commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e`. Current branch head: `e4efa77522dc654c7f6a4bec7d09c47a7967c8c1`.
+- Transcript logic commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e`. Current branch head at the latest audit: `b998d51e3ba46b380e801a5d9d2d06ffab4fc2ca`.
 - The app remains a minimal iPhone-first live-transcription prototype.
 - It uses the locally bundled Moonshine v0.1.6 SIMD-enabled single-threaded WASM package.
 - The app enables `word_timestamps: "true"` and biases speech recognition toward `Jeff`.
@@ -28,6 +29,7 @@ The new code specifically addresses that all-or-nothing failure mode. It token-a
 
 ## Verified infrastructure and WASM checks
 
+- Website source control and CI use GitHub. Static hosting/deployments use Vercel. These are the only website platform tools currently in scope; there is no Supabase or separate application backend.
 - Vercel preview deployments use the repository's `SOL/` root directory and `SOL/vercel.json` cross-origin isolation headers.
 - The Moonshine v0.1.6 single-threaded package rebuild passed its dedicated GitHub Actions build workflow.
 - CI loads the actual compiled WASM module and confirms that the timestamp-enabled English MediumStreaming manifest includes `decoder_kv_with_attention.ort`.
@@ -38,15 +40,15 @@ The new code specifically addresses that all-or-nothing failure mode. It token-a
 
 ## Latest transcript regression run
 
-GitHub Actions run #31 passed **35 tests**, including the repeated-phrase regression that simulates one timed-word mismatch in each completed line and verifies that all three formatting commands remain available.
+GitHub Actions run #32 passed **35 tests**, including the repeated-phrase regression that simulates one timed-word mismatch in each completed line and verifies that all three formatting commands remain available.
 
 ## Current preview and device-test instruction
 
 The development preview for the current code branch is:
 
-[Open the latest SOL development preview](https://sol-vercel-compatibility-test-j36b0nqe6-dicee-inked.vercel.app)
+[Open the latest SOL development preview](https://sol-vercel-compatibility-test-7wpgnfz4c-dicee-inked.vercel.app)
 
-This is a preview deployment, not production. Open it on iPhone Safari and test the phrases in `README.md` under “Verification still required on iPhone”.
+This is a preview deployment, not production. Its verified Vercel state is `READY`, source is branch `sol/transcript-processing`, commit is `b998d51`, and target is `null` (preview). Open it on iPhone Safari and test the phrases in `README.md` under “Verification still required on iPhone”.
 
 When an alignment mismatch occurs, open the **Timing diagnostics** disclosure. It shows:
 - The recognized line text.
