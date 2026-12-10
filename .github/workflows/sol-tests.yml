@@ -45,10 +45,12 @@ jobs:
             }
             JSON.parse(readFileSync("SOL/vercel.json", "utf8"));
             const capturePage = readFileSync("SOL/capture-test.html", "utf8");
-            const moduleMarker = "<script type=\\"module\\">";
-            const moduleStart = capturePage.indexOf(moduleMarker);
+            const moduleStart = capturePage.indexOf("<script");
             if (moduleStart < 0) throw new Error("Expected a module script in SOL/capture-test.html");
-            const sourceStart = moduleStart + moduleMarker.length;
+            const moduleTagEnd = capturePage.indexOf(">", moduleStart);
+            const moduleHeader = capturePage.slice(moduleStart, moduleTagEnd);
+            if (!moduleHeader.includes("module")) throw new Error("Expected a module script in SOL/capture-test.html");
+            const sourceStart = moduleTagEnd + 1;
             const sourceEnd = capturePage.indexOf("</script>", sourceStart);
             if (sourceEnd < 0) throw new Error("Unclosed module script in SOL/capture-test.html");
             writeFileSync("/tmp/sol-capture-test.mjs", capturePage.slice(sourceStart, sourceEnd));
