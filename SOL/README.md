@@ -259,37 +259,39 @@ These details should be decided during development rather than silently assumed:
 
 ## Current verified state
 
-- The main Vercel preview successfully deployed the new locally bundled Moonshine build.
-- The previous iPhone command-processing test failed because the bundled binding did not request word timestamps or download the attention decoder. The original transcript was safely preserved.
-- SOL now configures Moonshine with `word_timestamps: "true"` and `keyterms: "Jeff"`.
-- The Moonshine v0.1.6 WASM binding has been patched so `MicTranscriber.options()` forwards the native options and the model manifest includes the attention decoder when requested.
-- The generated build remains SIMD-enabled and single-threaded.
-- The transcript adapter still requires complete, matching word-timing coverage before it removes commands or displays formatting. Otherwise it preserves the original transcript and reports the reason.
-- The deterministic processor recognizes only `Jeff bold`, `Jeff italic`, and `Jeff underline`. Ordinary mentions of Jeff are preserved unless followed immediately by a supported command.
+- SOL is still an iPhone-first live-transcription prototype, not yet the finished speech-to-video product.
+- The main preview now uses a locally bundled Moonshine v0.1.6 SIMD-enabled single-threaded WASM build with the SOL word-timestamp patch.
+- The app configures `word_timestamps: "true"` and `keyterms: "Jeff"` before model loading.
+- The generated bundle's real medium-streaming English manifest includes `decoder_kv_with_attention.ort` when timestamps are enabled.
+- The transcript adapter checks timed-word coverage and matching text before applying Jeff commands. On any mismatch, it preserves the original transcript.
+- The parser recognizes only `Jeff bold`, `Jeff italic`, and `Jeff underline`; ordinary mentions of Jeff remain ordinary speech unless followed immediately by a supported command.
+- The compiled WASM also exposes TTS and G2P APIs. CI confirms the English Kokoro voice catalog and its asset manifest resolve. Actual PCM synthesis has not yet been tested.
 
 ## Latest code and deployment
 
 - Branch: `sol/transcript-processing`
-- Latest commit: `32f5209ecfa10dfebd70d16e82f2503fd821b0ed`
-- Preview: [Open the current SOL preview](https://sol-vercel-compatibility-test-3pb95kc2d-dicee-inked.vercel.app/)
-- Vercel deployment: `READY`; this is a preview deployment, not production.
-- Moonshine package: v0.1.6, the latest published upstream release checked on December 10, 2026.
+- Latest commit: `ce645c99132500aeaab1f4770f6119188e1391d0`
+- Preview: [Open the current SOL preview](https://sol-vercel-compatibility-test-le33y5ngm-dicee-inked.vercel.app/)
+- Vercel state: `READY`; preview only, not production.
+- Moonshine version: v0.1.6, the latest published upstream release checked December 10, 2026.
 
 ## Verification completed
 
-GitHub Actions run #19 passed all 26 tests, including three new Moonshine integration checks:
+The separate build workflow successfully applied the pinned Moonshine patch, compiled the single-threaded WASM package, installed the generated files, and committed them to this feature branch.
 
-1. The actual compiled WASM module's English medium-streaming manifest includes `decoder_kv_with_attention.ort` when timestamps are enabled and omits it otherwise.
-2. `MicTranscriber` forwards `word_timestamps` and the Jeff key term into the transcriber loader.
-3. `Transcriber` forwards the timestamp flag into native manifest lookup and passes the requested options into native construction.
+GitHub Actions run #22 passed all 28 tests, including checks against the actual compiled WASM module:
 
-The separate build workflow also completed successfully: it applied the version-pinned patch, compiled the single-threaded WASM package, installed its generated files, and committed them to this feature branch.
+1. Timestamp-enabled English medium-streaming model manifests include `decoder_kv_with_attention.ort`; manifests without timestamps omit it.
+2. `MicTranscriber` forwards `word_timestamps` and the Jeff key term into model loading.
+3. `Transcriber` passes the timestamp flag into native manifest lookup and native construction.
+4. The compiled WASM exposes its TTS and G2P APIs.
+5. The English Kokoro voice catalog and TTS asset manifest return usable entries.
 
-These checks prove the manifest and option-wiring path. They do **not** yet prove that a real iPhone recording returns populated word timings. The new preview has not yet passed the owner's iPhone acceptance test.
+These CI checks do **not** prove that a real iPhone recording returns populated word timings, that the iPhone successfully downloads and loads the attention decoder, or that TTS produces playable audio.
 
-## Next iPhone acceptance test
+## Next real-device acceptance test
 
-Open the preview on the iPhone, start a recording, and say these one at a time:
+Open the preview on the iPhone and record these phrases separately:
 
 | Spoken phrase | Expected result |
 | --- | --- |
@@ -298,15 +300,15 @@ Open the preview on the iPhone, start a recording, and say these one at a time:
 | `Look at this. Jeff underline.` | “this” is underlined |
 | `My friend Jeff likes Google Slides.` | Ordinary text remains unchanged |
 
-Also try a command where Moonshine splits the trigger and command across separate completed lines.
+Also try a phrase where Moonshine splits the trigger and command across separate completed lines.
 
-A successful test should show that word timings were retained and that the supported commands were applied. If the result still says timings are missing, retain the exact status message and transcript; do not treat the command parser as the likely cause until timing data has been inspected.
+A successful result should say that word timings were retained and show the formatting. If timings are still missing, copy the exact status message and transcript.
 
 ## Not implemented yet
 
-- A shared capture pipeline that preserves the original PCM recording separately from the transcription stream.
+- A shared capture pipeline that preserves the original PCM recording separately from transcription.
 - Pause shortening.
-- Synthetic narration and verified TTS word alignment.
+- Actual TTS synthesis and verified narration alignment.
 - Processed echo audio and command-word substitution.
 - The animated background and synchronized text renderer.
 - Final video encoding, download, and playback verification.

@@ -125,7 +125,7 @@ The package declarations describe:
 
 For SOL's intended default, use a catalog synthetic voice, not voice cloning. The user's own recording is the quiet processed secondary layer. Voice cloning is not necessary to meet the original specification.
 
-Before selecting Moonshine TTS, add a runtime smoke test proving that the actual generated single-threaded WASM module exports the TTS functionality and can synthesize a short known sentence. The TypeScript wrapper files existing in the repository do not prove the compiled WASM binary contains TTS support.
+The actual generated single-threaded WASM module has now been loaded in CI and confirmed to expose its TTS constructor, voice-listing function, TTS dependency-manifest function, and grapheme-to-phoneme APIs. CI also confirms that an English Kokoro voice catalog query returns entries and that its TTS asset manifest is non-empty. The remaining TTS gate is to download the selected voice assets, synthesize a short known sentence into non-empty PCM, and test that synthesis on iPhone. The presence of TypeScript wrappers alone would not have proved these exports; the current checks exercise the compiled WASM module.
 
 If the current build omits TTS, adjust the build configuration or choose a separately verified browser-compatible TTS implementation before building the rest of the pipeline around it.
 
@@ -202,7 +202,7 @@ The current SIMD build's minimum compatibility baseline is iOS 16.4 Safari or ne
 
 ## 6. Automated testing strategy
 
-The dependency-free Node.js test runner and SOL GitHub Actions workflow cover the transcript processor, completed-line timing adapter, and the compiled Moonshine timestamp-manifest/option pipeline. The actual WASM manifest is loaded in CI to check that the medium-streaming attention decoder is included when requested. These tests do not prove that a real iPhone recording returns populated word timings, nor do they prove original-audio capture, TTS, audio mixing, browser video rendering, or export.
+The dependency-free Node.js test runner and SOL GitHub Actions workflow cover the transcript processor, completed-line timing adapter, the compiled Moonshine timestamp-manifest/option pipeline, and TTS/G2P exports plus the English Kokoro voice manifest. These tests load the actual generated WASM module. They do not yet prove real iPhone word timings or actual TTS audio synthesis, original-audio capture, audio mixing, browser video rendering, or export.
 
 ### Unit tests
 - Command parser: punctuation, capitalization policy, unknown commands, missing preceding word, and command removal.
@@ -264,9 +264,9 @@ Verified from the repository and the recent compatibility tests:
 - `SOL/index.html` remains a single-page live-transcription prototype. It imports the local `./moonshine/index.js` package, creates a `MicTranscriber`, uses `ModelArch.MediumStreaming`, and retains live text/completed-line callbacks. It enables word timestamps and biases the streaming decoder toward Jeff when loading the model.
 - `SOL/moonshine/BUILD-INFO.txt` identifies the bundled package as Moonshine v0.1.6, SIMD-enabled and single-threaded, with the SOL word-timestamp patch applied. v0.1.6 was the latest published upstream release checked on December 10, 2026.
 - The main page retains completed Moonshine `TranscriptLine` records and their word-level `WordTiming` values, but does not yet preserve a separate original-audio recording/PCM stream.
-- The app now calls the deterministic Jeff transcript processor after validating timing coverage. TTS, command-substituted processed echo, pause processing, animated rendering, and video export remain unimplemented.
+- The app now calls the deterministic Jeff transcript processor after validating timing coverage. The compiled WASM exposes TTS/G2P APIs and an English Kokoro voice catalog, but real PCM synthesis and iPhone playback have not yet been tested. Command-substituted processed echo, pause processing, animated rendering, and video export remain unimplemented.
 - `SOL/transcript-processor.mjs` is the deterministic Jeff command processor. `SOL/transcript-session.mjs` adapts completed Moonshine lines into one timed-word sequence and reports specific fallback reasons when timing coverage is incomplete. Tests cover command parsing, ordinary mentions of Jeff, prior-trigger rejection, line-boundary commands, timing preservation, and fallback behavior.
-- `.github/workflows/sol-tests.yml` runs JavaScript syntax checks and the SOL Node.js suite on relevant pushes and pull requests. The latest successful run passed all 26 tests, including checks against the actual compiled WASM timestamp manifest and loader option forwarding.
+- `.github/workflows/sol-tests.yml` runs JavaScript syntax checks and the SOL Node.js suite on relevant pushes and pull requests. The latest successful run (#22, commit `ce645c9`) passed all 28 tests, including compiled WASM timestamp-manifest, option-forwarding, TTS/G2P export, and English TTS catalog checks.
 - `.github/workflows/build-sol-single-threaded.yml` rebuilds the pinned patched package and commits generated browser files to the same branch. The latest build workflow completed successfully. The app remains single-threaded; it has not switched to multithreaded WASM.
 - Separate Vercel compatibility pages have been tested successfully by the project owner on iPhone for response headers/shared WebAssembly memory, multithreaded Moonshine transcription, and word-level timestamps. Those results remain separate from the main page's implementation.
 - The Vercel compatibility project's Root Directory has been set to `SOL/`.
@@ -288,7 +288,7 @@ Do not move to the next gate until the current gate has repeatable evidence.
 
 ## 10. Unresolved decisions (must not be silently guessed)
 
-- Whether the current compiled single-threaded Moonshine build includes working TTS exports.
+- Whether a selected TTS voice's assets load and synthesize a short, non-empty PCM sample successfully on iPhone.
 - Which Moonshine voice engine and catalog voice best match the intentionally synthetic main voice.
 - Whether Moonshine's transcription can reliably align its generated narration at word level, or whether a separate forced aligner is required.
 - Pause-trimming threshold and minimum pause duration.

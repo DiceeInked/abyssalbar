@@ -27,7 +27,7 @@
 
 ## Not yet verified
 
-The latest timestamp-enabled preview has **not** yet been tested on the owner's iPhone. Automated manifest tests prove that the correct attention decoder is requested, but do not prove that the browser downloads the asset successfully, the native model constructs successfully on iPhone, or real captured speech produces populated `words` arrays.
+The latest timestamp-enabled preview has **not** yet been tested on the owner's iPhone. Automated tests prove that the compiled module requests the attention decoder and that its TTS catalog is present. They do not prove that the browser downloads and loads those assets successfully on iPhone, that real speech produces populated `words` arrays, or that TTS synthesizes playable PCM.
 
 The command-processing milestone remains open until a real-device recording confirms word timings and Jeff formatting work end to end.
 
