@@ -41,6 +41,7 @@ export declare class MicTranscriber {
     private languageCode;
     private arch;
     private modelSource?;
+    private transcriberOptions;
     private constraints;
     private flags;
     private readonly listeners;
@@ -60,6 +61,8 @@ export declare class MicTranscriber {
     language(code: string): this;
     /** Overrides the streaming model. Defaults to the best one for the language. */
     modelArch(arch: ModelArch): this;
+    /** Sets native transcriber options before the model is loaded. */
+    options(options: Record<string, string>): this;
     /**
      * Loads the model from somewhere other than the Moonshine CDN: either a base
      * URL that the canonical filenames are appended to (`'/models/'`), or one URL

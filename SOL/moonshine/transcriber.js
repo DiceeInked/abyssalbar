@@ -87,7 +87,9 @@ export class Transcriber {
         const arch = options.modelArch ?? ModelArch.Base;
         const downloader = options.downloader ??
             new AssetDownloader({ onProgress: options.onProgress });
-        const manifest = module.sttDependencies(options.language, String(arch), options.includeSpelling ?? false);
+        const wordTimestampsOption = options.options?.word_timestamps?.trim().toLowerCase();
+        const includeWordTimestamps = wordTimestampsOption === 'true' || wordTimestampsOption === '1';
+        const manifest = module.sttDependencies(options.language, String(arch), options.includeSpelling ?? false, includeWordTimestamps);
         const files = await downloader.downloadManifest(manifest);
         return Transcriber.construct(module, await addDiarizationModels(module, files, options), arch, options.options);
     }

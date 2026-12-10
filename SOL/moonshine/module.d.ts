@@ -11,7 +11,7 @@ export interface MoonshineModule {
     TextToSpeech?: new (language: string, keys: string[], buffers: Uint8Array[], optionNames: string[], optionValues: string[]) => RawTextToSpeech;
     GraphemeToPhonemizer?: new (language: string, keys: string[], buffers: Uint8Array[]) => RawGraphemeToPhonemizer;
     version(): number;
-    sttDependencies(language: string, modelArch: string, includeSpelling: boolean): string;
+    sttDependencies(language: string, modelArch: string, includeSpelling: boolean, includeWordTimestamps: boolean): string;
     embeddingDependencies(modelName: string, variant: string): string;
     diarizationDependencies(): string;
     ttsDependencies?(languages: string, voice: string): string;

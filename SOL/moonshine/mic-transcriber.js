@@ -26,6 +26,7 @@ export class MicTranscriber {
     languageCode = 'en';
     arch = ModelArch.MediumStreaming;
     modelSource;
+    transcriberOptions = {};
     constraints = true;
     flags = TranscribeFlags.None;
     listeners = [];
@@ -49,6 +50,11 @@ export class MicTranscriber {
     /** Overrides the streaming model. Defaults to the best one for the language. */
     modelArch(arch) {
         this.arch = arch;
+        return this;
+    }
+    /** Sets native transcriber options before the model is loaded. */
+    options(options) {
+        this.transcriberOptions = { ...options };
         return this;
     }
     /**
@@ -114,6 +120,7 @@ export class MicTranscriber {
         if (this.modelSource && typeof this.modelSource === 'object') {
             this.transcriber = await Transcriber.loadFromUrls(this.modelSource, {
                 modelArch: this.arch,
+                options: this.transcriberOptions,
                 onProgress,
             });
             return this;
@@ -126,6 +133,7 @@ export class MicTranscriber {
             downloader: this.modelSource
                 ? new AssetDownloader({ onProgress, baseUrl: this.modelSource })
                 : undefined,
+            options: this.transcriberOptions,
             onProgress,
         });
         return this;
