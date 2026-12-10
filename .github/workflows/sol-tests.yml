@@ -33,8 +33,9 @@ jobs:
         run: |
           node --check SOL/transcript-processor.mjs
           node --check SOL/transcript-session.mjs
+          node --check SOL/shared-capture-session.mjs
           node --input-type=module -e '
-            import { readFileSync } from "node:fs";
+            import { readFileSync, writeFileSync } from "node:fs";
             import { Script } from "node:vm";
             const html = readFileSync("SOL/index.html", "utf8");
             const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
@@ -43,7 +44,12 @@ jobs:
               if (match[1].trim()) new Script(match[1], { filename: "SOL/index.html:inline-" + (index + 1) });
             }
             JSON.parse(readFileSync("SOL/vercel.json", "utf8"));
+            const capturePage = readFileSync("SOL/capture-test.html", "utf8");
+            const captureScripts = [...capturePage.matchAll(/<script\\b[^>]*type="module"[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+            if (captureScripts.length !== 1) throw new Error("Expected one module script in SOL/capture-test.html");
+            writeFileSync("/tmp/sol-capture-test.mjs", captureScripts[0][1]);
           '
+          node --check /tmp/sol-capture-test.mjs
 
       - name: Run SOL unit tests
         run: node --test SOL/tests/*.test.mjs

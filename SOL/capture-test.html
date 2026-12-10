@@ -70,7 +70,10 @@ footer{margin-top:28px;color:#65656e;font-size:10px}
 </div>
 <script type="module">
 import { SharedCaptureSession } from "./shared-capture-session.mjs";
-import { processCompletedTranscriptLines } from "./transcript-session.mjs";
+import {
+  needsSpaceBetweenTimedWords,
+  processCompletedTranscriptLines
+} from "./transcript-session.mjs";
 
 const $ = id => document.getElementById(id);
 const status = $("status");
@@ -191,8 +194,8 @@ stopButton.addEventListener("click", async () => {
     window.lastRecording = recording;
     const processed = processCompletedTranscriptLines(lines, lines.map(x => x.text).join(" "));
     finalTranscript = processed.transcriptText;
-    transcriptNode.textContent = finalTranscript || "No speech was recognized.";
-    transcriptNode.classList.toggle("placeholder", !finalTranscript);
+    renderFormattedWords(processed.words);
+    if (!finalTranscript) transcriptNode.textContent = "No speech was recognized.";
     $("detailText").textContent = JSON.stringify({
       captureMode: session.getStats().captureMode,
       sampleRate: recording.sampleRate,
@@ -203,14 +206,18 @@ stopButton.addEventListener("click", async () => {
       linesReceived: lines.length,
       timingCoverage: processed.timingCoverage,
       timingsAvailable: processed.timingsAvailable,
-      timingIssue: processed.timingIssue
+      timingIssue: processed.timingIssue,
+      appliedCommands: processed.commands.map(command => command.name),
+      alignmentDiagnostics: processed.diagnostics
     }, null, 2);
     $("details").style.display = "block";
     downloadAudioButton.disabled = recording.sampleCount === 0;
     downloadTextButton.disabled = !finalTranscript;
     updateStats(session.getStats());
     setStatus(recording.sampleCount
-      ? "Capture complete. Original PCM is preserved in memory."
+      ? "Capture complete. Applied " + processed.commands.length +
+        " formatting command(s). " +
+        (processed.timingsAvailable ? "All word timings are ready." : "Some words still need timing alignment.")
       : "No microphone samples were captured.");
   } catch (error) {
     showError(error);

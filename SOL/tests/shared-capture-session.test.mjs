@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import {
   MOONSHINE_SAMPLE_RATE,
   SharedCaptureSession,
-  StreamingLinearResampler
+  StreamingLinearResampler,
+  createBrowserCaptureGraph
 } from "../shared-capture-session.mjs";
 import { ModelArch } from "../moonshine/enums.js";
 import { downmixToMono, resampleTo16k } from "../moonshine/mic-transcriber.js";
@@ -265,4 +266,145 @@ test("streaming resampler rejects invalid rates and use after flush", () => {
   resampler.process(new Float32Array([0, 1, 0]));
   resampler.flush();
   assert.throws(() => resampler.process(new Float32Array([0])), /flushed/);
+});
+
+
+test("AudioWorklet graph transfers mono Float32 PCM and disconnects cleanly", async () => {
+  let workletText = "";
+  let createdNode = null;
+  let sourceDisconnected = false;
+  let gainDisconnected = false;
+  let callbackAudio = null;
+  let revokedUrl = null;
+
+  class FakeBlob {
+    constructor(parts) { workletText = parts.join(""); }
+  }
+  class FakeAudioWorkletNode {
+    constructor(context, name, options) {
+      this.name = name;
+      this.options = options;
+      this.port = { onmessage: null };
+      createdNode = this;
+    }
+    connect() {}
+    disconnect() {}
+  }
+  const fakeUrl = {
+    createObjectURL() { return "blob:sol-capture-worklet"; },
+    revokeObjectURL(value) { revokedUrl = value; }
+  };
+  const sourceNode = {
+    connect() {},
+    disconnect() { sourceDisconnected = true; }
+  };
+  const gainNode = {
+    gain: { value: 1 },
+    connect() {},
+    disconnect() { gainDisconnected = true; }
+  };
+  const audioContext = {
+    destination: {},
+    audioWorklet: { async addModule() {} },
+    createMediaStreamSource() { return sourceNode; },
+    createGain() { return gainNode; }
+  };
+
+  const graph = await createBrowserCaptureGraph({
+    audioContext,
+    mediaStream: {},
+    onAudioChunk: chunk => { callbackAudio = chunk; },
+    platform: {
+      AudioWorkletNode: FakeAudioWorkletNode,
+      Blob: FakeBlob,
+      URL: fakeUrl
+    }
+  });
+
+  assert.equal(graph.mode, "audio-worklet");
+  assert.equal(gainNode.gain.value, 0);
+  assert.ok(workletText.includes("registerProcessor"));
+  assert.ok(workletText.includes("downmixToMono"));
+  assert.equal(createdNode.name, "sol-shared-capture");
+  assert.equal(revokedUrl, "blob:sol-capture-worklet");
+
+  const samples = new Float32Array([0.1, -0.1, 0.5]);
+  createdNode.port.onmessage({ data: samples });
+  assert.equal(callbackAudio, samples);
+
+  graph.disconnect();
+  assert.equal(createdNode.port.onmessage, null);
+  assert.equal(sourceDisconnected, true);
+  assert.equal(gainDisconnected, true);
+});
+
+test("uses ScriptProcessorNode fallback when AudioWorklet is unavailable", async () => {
+  let callbackAudio = null;
+  let processorOptions = null;
+  let disconnected = false;
+  const scriptNode = {
+    onaudioprocess: null,
+    connect() {},
+    disconnect() { disconnected = true; }
+  };
+  const sourceNode = { connect() {}, disconnect() {} };
+  const gainNode = { gain: { value: 1 }, connect() {}, disconnect() {} };
+  const audioContext = {
+    destination: {},
+    audioWorklet: null,
+    createMediaStreamSource() { return sourceNode; },
+    createGain() { return gainNode; },
+    createScriptProcessor(...args) {
+      processorOptions = args;
+      return scriptNode;
+    }
+  };
+
+  const graph = await createBrowserCaptureGraph({
+    audioContext,
+    mediaStream: {},
+    onAudioChunk: chunk => { callbackAudio = chunk; },
+    platform: { AudioWorkletNode: undefined, Blob: undefined, URL: undefined }
+  });
+
+  assert.equal(graph.mode, "script-processor-fallback");
+  assert.match(graph.fallbackReason, /AudioWorklet is unavailable/);
+  assert.deepEqual(processorOptions, [4096, 1, 1]);
+
+  const sourceSamples = new Float32Array([0.2, -0.3]);
+  scriptNode.onaudioprocess({
+    inputBuffer: { getChannelData: () => sourceSamples }
+  });
+  assert.deepEqual(Array.from(callbackAudio), Array.from(sourceSamples));
+  assert.notEqual(callbackAudio, sourceSamples);
+
+  graph.disconnect();
+  assert.equal(disconnected, true);
+  assert.equal(scriptNode.onaudioprocess, null);
+});
+
+test("falls back to ScriptProcessorNode when worklet module setup fails", async () => {
+  const scriptNode = { connect() {}, disconnect() {}, onaudioprocess: null };
+  const audioContext = {
+    destination: {},
+    audioWorklet: { async addModule() { throw new Error("worklet blocked"); } },
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; },
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; },
+    createScriptProcessor() { return scriptNode; }
+  };
+  const graph = await createBrowserCaptureGraph({
+    audioContext,
+    mediaStream: {},
+    onAudioChunk() {},
+    platform: {
+      AudioWorkletNode: class {},
+      Blob: class {},
+      URL: {
+        createObjectURL() { return "blob:failed"; },
+        revokeObjectURL() {}
+      }
+    }
+  });
+  assert.equal(graph.mode, "script-processor-fallback");
+  assert.match(graph.fallbackReason, /worklet blocked/);
 });

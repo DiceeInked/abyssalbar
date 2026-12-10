@@ -144,7 +144,8 @@ registerProcessor("sol-shared-capture", SOLSharedCaptureProcessor);
 export async function createBrowserCaptureGraph({
   audioContext,
   mediaStream,
-  onAudioChunk
+  onAudioChunk,
+  platform = globalThis
 }) {
   const sourceNode = audioContext.createMediaStreamSource(mediaStream);
   const silentGain = audioContext.createGain();
@@ -156,17 +157,17 @@ export async function createBrowserCaptureGraph({
   let fallbackReason = null;
 
   if (audioContext.audioWorklet &&
-      typeof globalThis.AudioWorkletNode === "function" &&
-      typeof globalThis.Blob === "function" &&
-      globalThis.URL?.createObjectURL) {
+      typeof platform.AudioWorkletNode === "function" &&
+      typeof platform.Blob === "function" &&
+      platform.URL?.createObjectURL) {
     let objectUrl = null;
     try {
-      const blob = new Blob([makeWorkletSource()], {
+      const blob = new platform.Blob([makeWorkletSource()], {
         type: "application/javascript"
       });
-      objectUrl = URL.createObjectURL(blob);
+      objectUrl = platform.URL.createObjectURL(blob);
       await audioContext.audioWorklet.addModule(objectUrl);
-      captureNode = new AudioWorkletNode(
+      captureNode = new platform.AudioWorkletNode(
         audioContext,
         "sol-shared-capture",
         {
@@ -189,7 +190,7 @@ export async function createBrowserCaptureGraph({
       try { captureNode?.disconnect(); } catch (_) {}
       captureNode = null;
     } finally {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (objectUrl) platform.URL.revokeObjectURL(objectUrl);
     }
   } else {
     fallbackReason = "AudioWorklet is unavailable in this browser.";
