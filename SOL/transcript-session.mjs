@@ -9,10 +9,7 @@ import { joinTimedWords, processTimedWords } from "./transcript-processor.mjs";
 export { needsSpaceBetweenTimedWords } from "./transcript-processor.mjs";
 
 function comparableText(value) {
-  return String(value)
-    .normalize("NFKC")
-    .toLocaleLowerCase("en-US")
-    .replace(/[^\p{L}\p{N}]/gu, "");
+  return String(value).normalize("NFKC").toLocaleLowerCase("en-US").replace(/[^\p{L}\p{N}]/gu, "");
 }
 
 function normalizeWhitespace(value) {
@@ -33,9 +30,8 @@ function fallbackResult(rawTranscriptText, reason) {
 }
 
 /**
- * Processes completed Moonshine lines as one stream, allowing a SOL command
- * pair to cross a line boundary. fullTranscriptText should be the app's final
- * transcript after Moonshine has flushed the last partial line.
+ * Combines completed Moonshine lines before processing so a Jeff command may
+ * cross a line boundary. The final visible transcript must be fully covered.
  */
 export function processCompletedTranscriptLines(lines, fullTranscriptText = "") {
   if (!Array.isArray(lines)) {
@@ -51,15 +47,16 @@ export function processCompletedTranscriptLines(lines, fullTranscriptText = "") 
   const words = [];
   const seenLineIds = new Set();
   let hasCompleteTiming = lines.length > 0;
+  let timingIssue = lines.length > 0 ? null : "no-completed-lines";
 
   for (const line of lines) {
     if (!line || typeof line.text !== "string") {
       hasCompleteTiming = false;
+      timingIssue ||= "invalid-transcript-line";
       continue;
     }
 
     const id = line.id === undefined || line.id === null ? "" : String(line.id);
-    // "0" is the normalizer's fallback for older bindings with no line id.
     if (id && id !== "0" && seenLineIds.has(id)) continue;
     if (id && id !== "0") seenLineIds.add(id);
 
@@ -67,27 +64,33 @@ export function processCompletedTranscriptLines(lines, fullTranscriptText = "") 
     if (!currentText) continue;
 
     if (!Array.isArray(line.words) || line.words.length === 0) {
-      if (comparableText(currentText)) hasCompleteTiming = false;
+      if (comparableText(currentText)) {
+        hasCompleteTiming = false;
+        timingIssue ||= "missing-word-timings";
+      }
       continue;
     }
 
     const timedText = comparableText(joinTimedWords(line.words));
     if (timedText !== comparableText(currentText)) {
       hasCompleteTiming = false;
+      timingIssue ||= "line-word-text-mismatch";
       continue;
     }
 
     words.push(...line.words);
   }
 
-  // This catches text still left in the live partial callback after stop, as
-  // well as any completed phrase that did not deliver its word timings.
-  if (!words.length || comparableText(joinTimedWords(words)) !== expectedCharacters) {
+  if (!words.length) {
     hasCompleteTiming = false;
+    timingIssue ||= "no-timed-words";
+  } else if (comparableText(joinTimedWords(words)) !== expectedCharacters) {
+    hasCompleteTiming = false;
+    timingIssue ||= "final-transcript-coverage-mismatch";
   }
 
   if (!hasCompleteTiming) {
-    return fallbackResult(rawTranscriptText, "incomplete-word-timings");
+    return fallbackResult(rawTranscriptText, timingIssue || "incomplete-word-timings");
   }
 
   try {

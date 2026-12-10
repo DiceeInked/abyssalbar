@@ -3,7 +3,7 @@
  *
  * Input words use Moonshine's WordTiming shape: text, start, end, and optionally
  * confidence. This module deliberately does not edit timestamps or audio.
- * It interprets the initial three spoken SOL formatting commands.
+ * It interprets the initial three spoken Jeff formatting commands.
  */
 
 const COMMAND_NAMES = new Set(["bold", "italic", "underline"]);
@@ -25,7 +25,7 @@ function normalizeTriggerToken(text) {
 
 function isTriggerToken(text) {
   const normalized = normalizeTriggerToken(text);
-  return normalized === "sol" || normalized === "soul";
+  return normalized === "jeff";
 }
 
 function isPunctuationOnlyToken(text) {
@@ -107,7 +107,7 @@ export function joinTimedWords(words) {
 /**
  * Interpret SOL formatting commands in an ordered list of timed words.
  *
- * A recognized pair is SOL/SOUL bold, SOL/SOUL italic, or SOL/SOUL underline.
+ * A recognized pair is Jeff bold, Jeff italic, or Jeff underline.
  * Trigger and command matching are case-insensitive. Punctuation in the
  * trigger spelling and punctuation-only tokens between trigger and command
  * are ignored for matching and removed with the command pair.
@@ -116,7 +116,7 @@ export function joinTimedWords(words) {
  * command tokens are removed from displayed/main narration text. The formatted
  * word's echoSource points to the recorded command word for later substitution.
  *
- * Unrecognized or targetless trigger phrases are preserved as ordinary speech.
+ * Unrecognized or targetless Jeff phrases are preserved as ordinary speech.
  * Original source timestamps are never modified.
  */
 export function processTimedWords(inputWords) {

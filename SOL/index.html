@@ -220,6 +220,19 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     }
   }
 
+  function getTimingIssueMessage(issue) {
+    const messages = {
+      "no-completed-lines": "Moonshine did not finish any transcript lines.",
+      "invalid-transcript-line": "Moonshine returned an invalid transcript line.",
+      "missing-word-timings": "Moonshine completed a line without word-level timings.",
+      "line-word-text-mismatch": "A line's timed words did not match its recognized text.",
+      "final-transcript-coverage-mismatch": "The timed words did not cover the complete final transcript.",
+      "no-timed-words": "Moonshine returned no usable timed words.",
+      "invalid-word-timings": "Moonshine returned invalid word-timing data."
+    };
+    return messages[issue] || "The word timings did not cover the complete transcript.";
+  }
+
   function showResults() {
     try {
       finalProcessing = transcriptTools
@@ -243,9 +256,10 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
       const commandCount = finalProcessing.commands.length;
       resultStatus.textContent = commandCount
         ? "Applied " + commandCount + " spoken formatting command" + (commandCount === 1 ? "." : "s.")
-        : "Word-level timings were retained. No SOL formatting commands were detected.";
+        : "Word-level timings were retained. No Jeff formatting command was detected.";
     } else {
-      resultStatus.textContent = "Word-level timings were incomplete, so SOL kept the transcript unchanged.";
+      const reason = getTimingIssueMessage(finalProcessing?.timingIssue);
+      resultStatus.textContent = "Formatting was skipped: " + reason + " The original transcript was preserved.";
     }
 
     downloadButton.disabled = !finalTranscript;
@@ -324,6 +338,13 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
         "The speech model did not finish loading within 3 minutes."
       );
       hideLoadingProgress();
+      // "Jeff" is the reserved command trigger. Key-term bias encourages
+      // this spelling without making the optional bias a recording requirement.
+      try {
+        mic.setKeyterms(["Jeff"]);
+      } catch (error) {
+        console.warn("SOL could not apply the Jeff key-term bias:", error);
+      }
       currentStage = "microphone";
       setStatus("Starting microphone…");
       await mic.start();
