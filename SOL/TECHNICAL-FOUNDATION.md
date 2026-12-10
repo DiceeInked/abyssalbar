@@ -31,15 +31,16 @@ The primary product requirements remain in `README.md`. This document describes 
 
 `SOL/index.html` is currently a compact single-page Start/Stop transcription interface. It:
 
-1. Dynamically imports the locally bundled Moonshine module and the transcript-session adapter.
-2. Creates a `MicTranscriber` using `ModelArch.MediumStreaming`.
-3. Requests `word_timestamps: "true"` and `keyterms: "Jeff"` before model loading.
+1. Dynamically imports `SOL/shared-capture-session.mjs` and the transcript-session adapter.
+2. Creates a `SharedCaptureSession`, which loads Moonshine's `Transcriber` with `ModelArch.MediumStreaming`.
+3. Requests `word_timestamps: "true"` and `keyterms: "Jeff"` during model loading.
 4. Receives partial text through `onText`.
-5. Retains completed `TranscriptLine` values through `onLine`, including a defensive copy of their `words` arrays.
-6. Stops the microphone, allows Moonshine to flush its final completed line, then processes the collected lines plus any trailing partial text.
-7. Displays formatted recognized text when transcript processing succeeds and allows the user to download the processed text.
+5. Retains completed transcript lines through `onLine`, including defensive copies of their word-timing arrays.
+6. Uses one microphone stream and one AudioContext. The shared capture session retains original-rate mono PCM while sending a separate resampled 16 kHz copy to Moonshine.
+7. On Stop, flushes Moonshine's final completed line, releases capture resources, and returns the original PCM recording snapshot.
+8. Keeps that recording snapshot in memory for later echo processing, processes the completed transcript plus trailing partial text, and allows the user to download the cleaned text.
 
-The main page does not yet preserve a separate PCM recording. Moonshine's current `MicTranscriber` owns its microphone stream and audio capture path. A separate experimental page, `SOL/capture-test.html`, now exercises the shared-capture replacement through `SOL/shared-capture-session.mjs`. The main page remains unchanged until the experiment passes a real iPhone test.
+The capture architecture was first tested in `SOL/capture-test.html` on iPhone. After that test succeeded, the same `SharedCaptureSession` was integrated into the main page. The integrated main page still needs its own iPhone acceptance test.
 
 ## 4. Word-timestamp model loading
 
@@ -47,8 +48,8 @@ Moonshine's `word_timestamps` option is disabled by default and requires the str
 
 The current package patch connects the option through the real WASM loading path:
 
-- `MicTranscriber.options()` stores the requested native transcriber options.
-- `MicTranscriber.load()` forwards them to `Transcriber.load()`.
+- The legacy `MicTranscriber.options()` API stores and forwards its requested native options.
+- The shared-capture path passes native options directly through `Transcriber.load({ options })`.
 - The patched `Transcriber.load()` passes the timestamp flag to the native dependency-manifest function.
 - The native manifest includes `decoder_kv_with_attention.ort` for the English medium-streaming model when timestamps are requested.
 - The option list is forwarded into native transcriber construction.
@@ -102,11 +103,11 @@ The trigger and command are removed from the displayed/main narration text. The 
 
 Punctuation at the end of a removed command is preserved on the formatted word when appropriate. The parser does not rewrite other speech, remove filler words, or autocorrect recognized language.
 
-## 7. Shared microphone capture: experimental implementation
+## 7. Shared microphone capture: integrated implementation
 
 The final product needs the same microphone audio for transcription and the processed echo track. It must not independently open two microphone sessions.
 
-A separate proof-of-concept now exists:
+The reusable capture module and its test harness are:
 - `SOL/shared-capture-session.mjs`
 - `SOL/capture-test.html`
 - `SOL/tests/shared-capture-session.test.mjs`
@@ -124,7 +125,9 @@ The capture module:
 
 The stateful linear resampler carries its fractional sample position across AudioWorklet chunks. This avoids restarting the resampling position at every small input block. It is still a linear interpolator, not a high-quality band-limited resampler; evaluate audio quality and speech accuracy on the target device before treating this as the final DSP implementation.
 
-The capture prototype has **not yet been tested on iPhone**. CI uses injected microphone, audio-graph, and transcriber fakes; it proves the deterministic capture orchestration, not Safari microphone behavior. The main `SOL/index.html` still uses the original `MicTranscriber` path.
+The owner tested `SOL/capture-test.html` on iPhone and confirmed that speech appeared, “puppies” was underlined, the spoken `Jeff underline` command was removed, the capture metrics were non-zero, the WAV downloaded and played back, and the text transcript downloaded without the command. Plain text is intentionally unformatted. The owner did not report the timing-coverage diagnostic, so this test does not establish complete word-timeline readiness.
+
+After that successful test, `SOL/index.html` was migrated to `SharedCaptureSession`. The integrated main page has not yet been separately tested on iPhone. CI unit tests with injected microphone, audio-graph, and transcriber fakes cover deterministic capture orchestration, not all Safari behavior.
 
 ### Pinned Moonshine API findings
 
@@ -136,7 +139,7 @@ Inspection of the pinned v0.1.6 WASM source confirms:
 - `Stream.stop()` flushes the active line before completion.
 - The existing `MicTranscriber` uses this same lower-level stream but owns its own microphone and AudioContext.
 
-The main-page migration should wait until the experimental page has passed iPhone verification. After that, the main page can use one shared capture path and preserve the same PCM for the future echo layer.
+The main page now uses this shared capture path and keeps the returned original PCM snapshot in memory after Stop. The next device check should test the integrated Start/Stop flow on the main page, not only the separate harness.
 
 References: [Moonshine v0.1.6 Transcriber](https://github.com/moonshine-ai/moonshine/blob/v0.1.6/language-bindings/wasm/src/transcriber.ts), [Stream](https://github.com/moonshine-ai/moonshine/blob/v0.1.6/language-bindings/wasm/src/stream.ts), and [MicTranscriber](https://github.com/moonshine-ai/moonshine/blob/v0.1.6/language-bindings/wasm/src/mic-transcriber.ts).
 
@@ -239,14 +242,16 @@ The current suite covers:
 - Duplicate line ids and malformed input.
 - The repeated `Testing testing one two three Jeff ...` pattern from the latest iPhone test.
 
-GitHub Actions run #42 passed all 50 tests. In addition to the transcript suite, the tests cover the shared-capture session, continuous 48 kHz-to-16 kHz resampling across chunks, AudioWorklet graph setup, ScriptProcessor fallback, Stop/flush, and resource cleanup. Vercel preview for commit `c1a84cb` reached `READY`.
+Before the main-page migration, GitHub Actions run #43 passed all 50 tests. The main-page integration has triggered a new workflow run; its result must be checked before calling this revision CI-verified. The shared-capture tests cover continuous resampling, AudioWorklet graph setup, ScriptProcessor fallback, Stop/flush, and resource cleanup.
 
 Automated CI does not prove real iPhone microphone behavior. Maintain a repeatable iPhone acceptance checklist and do not mark a feature device-verified without the actual device test.
 
 ## 13. Current implementation findings
 
-- `SOL/index.html` remains the compact mobile Start/Stop transcription UI and still uses Moonshine `MicTranscriber`.
-- `SOL/capture-test.html` is an experimental page for the new shared PCM capture path. It is not yet integrated into the main page and has not passed an iPhone test.
+- `SOL/index.html` remains the compact mobile Start/Stop transcription UI and now uses `SharedCaptureSession`.
+- `SOL/shared-capture-session.mjs` owns the single microphone stream, retains original-rate mono PCM, and supplies Moonshine with a separate 16 kHz copy.
+- `SOL/index.html` retains the stopped recording snapshot in memory for future echo processing. It is not persisted or uploaded.
+- `SOL/capture-test.html` remains a separate test harness for examining capture statistics, timing diagnostics, and WAV export; its shared-capture path has passed the owner's iPhone test.
 - Website development/hosting tools are GitHub and Vercel only. There is no Supabase project or separate application backend in the current architecture.
 - The app uses the patched local Moonshine v0.1.6 single-threaded WASM bundle and the MediumStreaming model.
 - The timestamp-enabled English streaming manifest includes `decoder_kv_with_attention.ort`.
@@ -254,7 +259,7 @@ Automated CI does not prove real iPhone microphone behavior. Maintain a repeatab
 - Transcript formatting now remains available even when some recognized tokens cannot be aligned. Unmatched words retain text but no timing.
 - A partial timing result is **not** considered ready for video generation.
 - A fully populated but non-chronological timing sequence is also rejected as not timeline-ready.
-- The main page still does not preserve original PCM separately. The experimental page does preserve browser-provided mono PCM in memory, but that path is not yet integrated or device-verified.
+- The main page now preserves browser-provided original-rate mono PCM in memory after Stop. The capture harness passed an iPhone recording and WAV playback test; the main-page integration still needs its own iPhone test.
 - TTS synthesis, processed echo audio, pause shortening, animated rendering, and video export remain unimplemented.
 
 ## 14. Release gates
