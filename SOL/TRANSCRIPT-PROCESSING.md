@@ -95,7 +95,7 @@ node --test SOL/tests/*.test.mjs
 
 The SOL GitHub Actions workflow performs these checks on relevant pushes and pull requests.
 
-The latest successful test suite (run #31) contains 35 tests, including:
+The latest SOL test suite (run #42) contains 50 tests, including:
 - Strict timed-word parsing and partial untimed word parsing.
 - The actual compiled WASM timestamp manifest and option forwarding.
 - Jeff bold, italic, and underline.
@@ -107,8 +107,12 @@ The latest successful test suite (run #31) contains 35 tests, including:
 - The repeated three-command phrase from the latest iPhone test, simulated with one timing mismatch in each line.
 - Rejection of fully matched but out-of-order timestamp sequences.
 - Stable diagnostic labels for token mismatches.
+- Shared microphone capture with a single retained PCM source and a resampled Moonshine copy.
+- Stateful resampling across small audio chunks.
+- AudioWorklet graph setup and ScriptProcessor fallback.
+- Stop/flush behavior and resource cleanup.
 
-Automated test coverage is not a substitute for an iPhone recording test. The current token-reconciliation implementation still needs real-device validation.
+Automated test coverage is not a substitute for an iPhone recording test. The current token-reconciliation implementation and the new shared-capture prototype both still need real-device validation.
 
 ## Explicit non-goals for this stage
 

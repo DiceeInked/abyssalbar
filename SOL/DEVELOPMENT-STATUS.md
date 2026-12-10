@@ -6,68 +6,60 @@
 **Transcript implementation notes:** `TRANSCRIPT-PROCESSING.md`  
 **Active branch:** `sol/transcript-processing`
 
-## Latest code state
+## Current code state
 
-- Transcript logic commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e`. Current branch head at the latest audit: `b998d51e3ba46b380e801a5d9d2d06ffab4fc2ca`.
-- The app remains a minimal iPhone-first live-transcription prototype.
-- It uses the locally bundled Moonshine v0.1.6 SIMD-enabled single-threaded WASM package.
-- The app enables `word_timestamps: "true"` and biases speech recognition toward `Jeff`.
-- The package build now requests the streaming attention decoder through the patched manifest.
-- The transcript adapter does token-level alignment rather than rejecting the whole recording when one word differs.
-- Exact recognized/timed word matches keep timestamps. Unmatched recognized words remain text-only, with no fabricated timing.
-- Formatting commands are interpreted from the recognized transcript even when an unrelated word is untimed.
-- The result screen shows diagnostics for mismatched recognized and timed tokens.
-- A partial-timing transcript is not considered a complete video timeline.
-- A fully timed but non-chronological word sequence is also marked not ready for video synchronization.
+- Branch head: `c1a84cbd06be84c133f47d15291e0816eb322332`.
+- The main app, `SOL/index.html`, remains the compact iPhone-first live-transcription UI and still uses Moonshine `MicTranscriber`.
+- Moonshine is pinned to v0.1.6, SIMD-enabled and single-threaded, using `ModelArch.MediumStreaming`.
+- The main page requests `word_timestamps: "true"` and `keyterms: "Jeff"`.
+- Transcript processing performs token-level alignment. Exact recognized/timed word matches keep timing; unmatched recognized words remain visible without fabricated times.
+- Jeff formatting can still apply when an unrelated word is untimed. Partial and out-of-order timestamps are not considered ready for a video timeline.
+- A separate experimental shared-capture path now exists in `SOL/shared-capture-session.mjs` and `SOL/capture-test.html`. It uses one microphone stream, retains browser-provided mono PCM in memory, and feeds a resampled copy to Moonshine's lower-level stream API.
+- The shared-capture module prefers AudioWorklet and falls back to ScriptProcessorNode. Its streaming resampler preserves its fractional position across audio chunks.
+- The experimental capture page can render Jeff formatting and download the captured audio as WAV. It does not alter the main page.
 
-## Latest user-device finding
+## Verified
 
-The latest iPhone test reported that none of the Jeff commands were applied. Its status message said the timed words did not match the recognized text, so the previous implementation preserved the entire raw transcript and skipped formatting.
+- The pinned Moonshine build was rebuilt by GitHub Actions with the version-specific word-timestamp patch.
+- CI confirms the compiled WASM timestamp-enabled English MediumStreaming manifest includes `decoder_kv_with_attention.ort`.
+- CI confirms options forwarding, TTS/G2P exports, and an English Kokoro voice manifest. Actual TTS synthesis is still unverified.
+- Transcript regression tests cover alignment mismatches, Jeff formatting, punctuation transfer, trailing partial text, chronological timestamp validation, and the repeated command phrase.
+- Shared-capture tests cover one-stream capture orchestration, original PCM retention, 16 kHz transcription copies, chunk-continuous resampling, AudioWorklet setup, ScriptProcessor fallback, final flush, and cleanup.
+- GitHub Actions run #42 passed all **50 tests**.
+- The latest Vercel preview for commit `c1a84cb` reached `READY`: https://sol-vercel-compatibility-test-4aribcpqh-dicee-inked.vercel.app/
 
-The new code specifically addresses that all-or-nothing failure mode. It token-aligns each recognized line against its timed word list and only assigns timestamps to exact matches. It still preserves the original recognized words when alignment fails, and it allows commands to be processed from the recognized text.
+These automated tests do not prove that iPhone Safari successfully captures microphone audio, downloads the WAV, or returns accurate word timings. Both the token-reconciliation path and the experimental shared-capture path still need real iPhone verification.
 
-**Important:** the new token-reconciliation behavior has passed automated tests but has not yet been retested by the project owner on iPhone. Do not describe this issue as resolved on-device until that test succeeds.
+## Next iPhone verification
 
-## Verified infrastructure and WASM checks
+Open the experimental page:
 
-- Website source control and CI use GitHub. Static hosting/deployments use Vercel. These are the only website platform tools currently in scope; there is no Supabase or separate application backend.
-- Vercel preview deployments use the repository's `SOL/` root directory and `SOL/vercel.json` cross-origin isolation headers.
-- The Moonshine v0.1.6 single-threaded package rebuild passed its dedicated GitHub Actions build workflow.
-- CI loads the actual compiled WASM module and confirms that the timestamp-enabled English MediumStreaming manifest includes `decoder_kv_with_attention.ort`.
-- CI confirms option forwarding through `MicTranscriber.options()` and into native construction.
-- CI confirms the compiled WASM exposes TTS and G2P APIs.
-- CI confirms the English Kokoro voice catalog and an English voice asset manifest are available.
-- These checks do not prove that the latest iPhone model download, runtime inference, TTS synthesis, or playback works.
+[Shared-capture test page](https://sol-vercel-compatibility-test-4aribcpqh-dicee-inked.vercel.app/capture-test.html)
 
-## Latest transcript regression run
+Make a short recording containing normal speech and one or more Jeff commands. After Stop, verify that:
+- The transcript appears and the formatting commands are removed/applied.
+- Duration, original sample rate, captured sample count, and chunk count are non-zero.
+- The capture method reports AudioWorklet or the ScriptProcessor fallback.
+- The timing coverage and any alignment diagnostics are displayed.
+- The downloaded `sol-original-capture.wav` contains the recorded speech when played back.
 
-GitHub Actions run #34 passed **37 tests**, including the repeated-phrase regression, stable diagnostic labels, and a test that rejects fully matched but out-of-order timestamps.
+Then test the main page separately for:
+1. `The word Apple. Jeff bold.`
+2. `This is interesting. Jeff italic.`
+3. `Look at this. Jeff underline.`
+4. `My friend Jeff likes Google Slides.`
+5. The repeated three-command phrase recorded in `README.md`.
 
-## Current preview and device-test instruction
-
-The development preview for the current code branch is:
-
-[Open the latest SOL development preview](https://sol-vercel-compatibility-test-7wpgnfz4c-dicee-inked.vercel.app)
-
-This is a preview deployment, not production. Its verified Vercel state is `READY`, source is branch `sol/transcript-processing`, commit is `b998d51`, and target is `null` (preview). Open it on iPhone Safari and test the phrases in `README.md` under “Verification still required on iPhone”.
-
-When an alignment mismatch occurs, open the **Timing diagnostics** disclosure. It shows:
-- The recognized line text.
-- The joined timed-word text.
-- Recognized tokens without exact timing matches.
-- Timed tokens that did not match recognized text.
-
-This detail is needed to identify whether the remaining problem is a recognition mismatch, word segmentation, or an actual timing-model issue.
+The main-page migration to shared capture should wait until the experimental test succeeds on iPhone.
 
 ## Remaining work
 
-- Real-device validation of the new token-reconciliation and Jeff command flow.
-- Complete word timing coverage, with no text-only tokens, before building a video timeline.
-- Preserve the original PCM recording using a shared capture pipeline.
-- Pause processing and shared timeline.
-- Actual TTS asset download, synthesis, and iPhone playback.
-- Processed echo and command-word substitution.
-- Animated vortex/text rendering.
-- Final video encoding and playback verification.
+1. Verify the shared-capture prototype and current Jeff formatting on iPhone.
+2. Integrate the verified shared-capture module into the main Start/Stop flow.
+3. Build and verify real Moonshine TTS asset loading, PCM synthesis, and playback.
+4. Determine how to align generated narration words with the shared timeline.
+5. Build the processed echo and formatted-word command substitution.
+6. Add conservative pause processing and the shared project timeline.
+7. Build the dark vortex/text renderer and test iPhone video export.
 
-SOL is not release-ready. The remaining gates are described in `TECHNICAL-FOUNDATION.md`.
+SOL remains a development preview, not a release. Keep `main` untouched until the owner explicitly asks to release.
