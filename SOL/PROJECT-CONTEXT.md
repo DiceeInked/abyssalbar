@@ -48,7 +48,7 @@ Bundled browser libraries such as Moonshine WASM and browser-native APIs such as
 - The initial architecture audit used branch head `b998d51e3ba46b380e801a5d9d2d06ffab4fc2ca`. The branch has since gained the project-context note, browser export research, and timestamp diagnostic/order guardrails. At the initial audit, the feature branch was 35 commits ahead of `main` and 0 behind.
 - The active branch is `sol/transcript-processing`; check GitHub for its current head SHA before making further edits.
 - Vercel branch commits create preview deployments. Confirm the latest deployment URL and `READY` status against the current commit before sharing it. Preview deployments are not production.
-- GitHub Actions run #43 passed all 50 tests before the main-page shared-capture integration. The integration commit must pass its own workflow run.
+- GitHub Actions run #48653856389 passed the integrated main-page revision: syntax checks succeeded and all 50 tests passed with zero failures.
 
 ## 4. Reserved spoken formatting commands
 

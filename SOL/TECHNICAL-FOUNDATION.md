@@ -242,7 +242,7 @@ The current suite covers:
 - Duplicate line ids and malformed input.
 - The repeated `Testing testing one two three Jeff ...` pattern from the latest iPhone test.
 
-Before the main-page migration, GitHub Actions run #43 passed all 50 tests. The main-page integration has triggered a new workflow run; its result must be checked before calling this revision CI-verified. The shared-capture tests cover continuous resampling, AudioWorklet graph setup, ScriptProcessor fallback, Stop/flush, and resource cleanup.
+GitHub Actions run #48653856389 passed the integrated revision's workflow: JavaScript syntax checks succeeded and all 50 unit tests passed with zero failures. The shared-capture tests cover continuous resampling, AudioWorklet graph setup, ScriptProcessor fallback, Stop/flush, and resource cleanup.
 
 Automated CI does not prove real iPhone microphone behavior. Maintain a repeatable iPhone acceptance checklist and do not mark a feature device-verified without the actual device test.
 

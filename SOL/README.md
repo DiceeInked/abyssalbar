@@ -303,9 +303,8 @@ The token-reconciliation formatting path has now passed an iPhone test in the sh
 
 ## Latest code verification
 
-- GitHub Actions run #43 passed **50 tests** before the shared-capture main-page migration.
-- New tests cover one-stream PCM capture, 16 kHz transcription copies, continuous chunked resampling, AudioWorklet setup, ScriptProcessor fallback, flush, and resource cleanup.
-- The main-page integration has its own CI run pending verification.
+- GitHub Actions run #48653856389 passed the integrated main-page revision. The JavaScript syntax check succeeded, and all **50 tests passed with zero failures**.
+- Tests cover one-stream PCM capture, 16 kHz transcription copies, continuous chunked resampling, AudioWorklet setup, ScriptProcessor fallback, flush, and resource cleanup.
 - Vercel previews from this branch are development previews, not production releases. Check the latest deployment against the current branch commit before testing.
 
 The capture harness has passed a real iPhone recording and WAV playback test. Automated tests do not by themselves prove the integrated main page behaves identically, nor do the reported results establish complete word-level timing coverage. Those require separate iPhone verification.
