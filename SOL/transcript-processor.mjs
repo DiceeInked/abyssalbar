@@ -86,7 +86,7 @@ function makeFormatting() {
 }
 
 function trailingPunctuation(text) {
-  const match = String(text).match(/[\\p{P}]+$/u);
+  const match = String(text).match(/[\p{P}]+$/u);
   return match ? match[0] : "";
 }
 
