@@ -145,3 +145,42 @@ test("reports and preserves ordinary text if it has no completed line", () => {
 test("rejects a malformed lines argument", () => {
   assert.throws(() => processCompletedTranscriptLines(null), TypeError);
 });
+
+
+test("repeated real-world test phrase keeps all three formats when one timed token differs per line", () => {
+  const lines = [
+    line(1, "Testing testing one two three Jeff bold", [
+      timed("Testing", 0, 0.2), timed("testing", 0.21, 0.4),
+      timed("one", 0.41, 0.55), timed("too", 0.56, 0.7),
+      timed("three", 0.71, 0.9), timed("Jeff", 0.91, 1.0), timed("bold", 1.01, 1.2)
+    ]),
+    line(2, "Testing testing one two three Jeff italic", [
+      timed("Testing", 1.3, 1.5), timed("testing", 1.51, 1.7),
+      timed("one", 1.71, 1.85), timed("two", 1.86, 2.0),
+      timed("tree", 2.01, 2.2), timed("Jeff", 2.21, 2.3), timed("italic", 2.31, 2.5)
+    ]),
+    line(3, "testing testing one two three Jeff Underline", [
+      timed("testing", 2.6, 2.8), timed("testing", 2.81, 3.0),
+      timed("one", 3.01, 3.15), timed("two", 3.16, 3.3),
+      timed("tree", 3.31, 3.5), timed("Jeff", 3.51, 3.6), timed("Underline", 3.61, 3.9)
+    ])
+  ];
+
+  const raw = "Testing testing one two three Jeff bold Testing testing one two three Jeff italic testing testing one two three Jeff Underline";
+  const result = processCompletedTranscriptLines(lines, raw);
+
+  assert.equal(result.commands.length, 3);
+  assert.equal(result.transcriptText, "Testing testing one two three Testing testing one two three testing testing one two three");
+  const targets = result.words.filter(word =>
+    word.formatting.bold || word.formatting.italic || word.formatting.underline
+  );
+  assert.equal(targets.length, 3);
+  assert.equal(targets[0].text, "three");
+  assert.equal(targets[0].formatting.bold, true);
+  assert.equal(targets[1].text, "three");
+  assert.equal(targets[1].formatting.italic, true);
+  assert.equal(targets[2].text, "three");
+  assert.equal(targets[2].formatting.underline, true);
+  assert.equal(result.timingsAvailable, false);
+  assert.equal(result.lineCountWithMismatches, 3);
+});
