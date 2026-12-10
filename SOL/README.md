@@ -70,6 +70,7 @@ Command rules:
 - The trigger word and command should not be spoken by the main synthetic narration.
 - The command should be interpreted as an instruction, not as part of the user's ordinary spoken message.
 - Punctuation immediately before a command should not prevent it from targeting the preceding word.
+- Punctuation attached to the command token at the end of a spoken phrase is carried back to the formatted word, so removing the instruction does not accidentally remove the sentence-ending punctuation.
 - A normal use of the name Jeff remains ordinary speech unless it is immediately followed by one of the three supported commands.
 - The command list can be expanded later, but the initial implementation should stay simple and reliable.
 
@@ -251,64 +252,67 @@ These details should be decided during development rather than silently assumed:
 **This document is the current source of truth for SOL's intended behavior.** New implementation decisions should preserve the requirements above unless the project owner explicitly changes them.
 
 
-# SOL development status
+# SOL implementation status
 
-**Product specification:** this document's sections 1–11  
-**Technical plan:** `TECHNICAL-FOUNDATION.md`  
-**Current work branch:** `sol/transcript-processing`
+**Product specification:** sections 1–11 above  
+**Technical architecture:** `TECHNICAL-FOUNDATION.md`  
+**Transcript-processing details:** `TRANSCRIPT-PROCESSING.md`  
+**Active development branch:** `sol/transcript-processing`
 
-## Current verified state
+## Current implementation
 
-- SOL is still an iPhone-first live-transcription prototype, not yet the finished speech-to-video product.
-- The main preview now uses a locally bundled Moonshine v0.1.6 SIMD-enabled single-threaded WASM build with the SOL word-timestamp patch.
-- The app configures `word_timestamps: "true"` and `keyterms: "Jeff"` before model loading.
-- The generated bundle's real medium-streaming English manifest includes `decoder_kv_with_attention.ort` when timestamps are enabled.
-- The transcript adapter checks timed-word coverage and matching text before applying Jeff commands. On any mismatch, it preserves the original transcript.
-- The parser recognizes only `Jeff bold`, `Jeff italic`, and `Jeff underline`; ordinary mentions of Jeff remain ordinary speech unless followed immediately by a supported command.
-- The compiled WASM also exposes TTS and G2P APIs. CI confirms the English Kokoro voice catalog and its asset manifest resolve. Actual PCM synthesis has not yet been tested.
+SOL is currently an iPhone-first live-transcription prototype. The full speech-to-video workflow in the product specification remains the target; it is not yet implemented.
 
-## Latest code and deployment
+The current page:
 
-- Branch: `sol/transcript-processing`
-- Latest commit: `ce645c99132500aeaab1f4770f6119188e1391d0`
-- Preview: [Open the current SOL preview](https://sol-vercel-compatibility-test-le33y5ngm-dicee-inked.vercel.app/)
-- Vercel state: `READY`; preview only, not production.
-- Moonshine version: v0.1.6, the latest published upstream release checked December 10, 2026.
+- Loads the locally bundled Moonshine v0.1.6 SIMD-enabled single-threaded WebAssembly build.
+- Uses the `MediumStreaming` speech model.
+- Requests `word_timestamps: "true"` and biases recognition toward the reserved trigger word `Jeff`.
+- Keeps completed transcript lines and their word timing objects.
+- Reconciles recognized text tokens with timed tokens individually. Only exact normalized token matches inherit timestamps.
+- Keeps a recognized word even when its timing cannot be safely matched. It does not invent a timestamp or discard the whole transcript because one token differs.
+- Applies the `Jeff bold`, `Jeff italic`, and `Jeff underline` commands from recognized text, including when a command crosses completed-line boundaries.
+- Preserves punctuation attached to a removed command by transferring it to the formatted word where appropriate.
+- Displays technical timing diagnostics when some words could not be aligned.
+- Downloads the processed transcript as a text file.
 
-## Verification completed
+## Most recent issue and correction
 
-The separate build workflow successfully applied the pinned Moonshine patch, compiled the single-threaded WASM package, installed the generated files, and committed them to this feature branch.
+The previous iPhone test showed that Moonshine returned word timings, but the aligned word sequence did not exactly match the recognized line text. The previous adapter rejected the entire recording, so no formatting was shown.
 
-GitHub Actions run #23 passed all 28 tests, including checks against the actual compiled WASM module:
+The current adapter uses token-level sequence alignment instead. It assigns timing only to exact token matches, preserves unmatched recognized words without timestamps, and still parses formatting instructions from the recognized text. This avoids losing valid formatting because of one alignment mismatch, while correctly keeping the full video timeline unavailable when timing coverage is incomplete.
 
-1. Timestamp-enabled English medium-streaming model manifests include `decoder_kv_with_attention.ort`; manifests without timestamps omit it.
-2. `MicTranscriber` forwards `word_timestamps` and the Jeff key term into model loading.
-3. `Transcriber` passes the timestamp flag into native manifest lookup and native construction.
-4. The compiled WASM exposes its TTS and G2P APIs.
-5. The English Kokoro voice catalog and TTS asset manifest return usable entries.
+The new adapter has passed automated regression tests, including a simulation of the repeated `Jeff bold`, `Jeff italic`, and `Jeff underline` phrase that previously failed. The new adapter has **not yet been retested on the project owner's iPhone**.
 
-These CI checks do **not** prove that a real iPhone recording returns populated word timings, that the iPhone successfully downloads and loads the attention decoder, or that TTS produces playable audio.
+## Latest code verification
 
-## Next real-device acceptance test
+- Latest implementation commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e`
+- GitHub Actions run #30 passed all 35 tests.
+- The tests include the actual compiled Moonshine WASM timestamp manifest, options forwarding, TTS/G2P exports, the English Kokoro voice manifest, transcript parsing, token-level timing reconciliation, partial timing, punctuation preservation, and the repeated real-world command test.
+- The latest branch preview for this implementation reached `READY`: [Open the SOL preview](https://sol-vercel-compatibility-test-bbgi988ao-dicee-inked.vercel.app/).
+- This is a development preview, not a production release.
 
-Open the preview on the iPhone and record these phrases separately:
+Automated tests prove the deterministic code paths. They do not prove that this latest adapter now behaves correctly with real iPhone microphone data.
 
-| Spoken phrase | Expected result |
-| --- | --- |
-| `The word apple. Jeff bold.` | Only “apple” remains, in bold |
-| `This is interesting. Jeff italic.` | “interesting” is italic |
-| `Look at this. Jeff underline.` | “this” is underlined |
-| `My friend Jeff likes Google Slides.` | Ordinary text remains unchanged |
+## Verification still required on iPhone
 
-Also try a phrase where Moonshine splits the trigger and command across separate completed lines.
+Record the following phrases separately:
 
-A successful result should say that word timings were retained and show the formatting. If timings are still missing, copy the exact status message and transcript.
+1. `The word Apple. Jeff bold.`
+2. `This is interesting. Jeff italic.`
+3. `Look at this. Jeff underline.`
+4. `My friend Jeff likes Google Slides.`
+5. The repeated phrase: `Testing testing one two three Jeff bold. Testing testing one two three Jeff italic. Testing testing one two three Jeff underline.`
+
+Check both the rendered formatting and the result status. If there are still timing mismatches, open **Timing diagnostics** and share the recognized text/timed-word comparison. Formatting may be applied while some words remain untimed; that is expected in this recovery stage. Do not treat the result as ready for video generation until timing coverage is complete.
 
 ## Not implemented yet
 
-- A shared capture pipeline that preserves the original PCM recording separately from transcription.
-- Pause shortening.
-- Actual TTS synthesis and verified narration alignment.
-- Processed echo audio and command-word substitution.
-- The animated background and synchronized text renderer.
-- Final video encoding, download, and playback verification.
+- A separate preserved PCM copy of the original microphone recording.
+- Conservative pause shortening and a shared project timeline.
+- Actual TTS asset download, PCM synthesis, and verified word alignment.
+- The quiet processed echo layer and command-word substitution.
+- The animated black-to-indigo vortex and synchronized kinetic text.
+- Final video encoding, export, download, and playback verification.
+
+**Release rule:** do not call SOL complete or merge the feature branch until real-device speech formatting and timing pass, and the later audio, visual, and export milestones have their own verification evidence.

@@ -1,76 +1,91 @@
 # SOL transcript processing
 
-**Status:** Connected to the main recording page; iPhone verification of command processing is pending.
+**Current implementation:** token-level alignment with partial timing support  
+**Source modules:** `transcript-processor.mjs`, `transcript-session.mjs`
 
-## Input and recording flow
+## Why this adapter changed
 
-The main page uses Moonshine v0.1.6 `MicTranscriber`. Its completed-line callback receives a `TranscriptLine` object, including the `words` array with absolute `start`, `end`, and `confidence` values. SOL retains those completed line objects until recording stops.
+The previous adapter compared the concatenated word-timing text with the recognized line text as one all-or-nothing string. If any word was different, the whole recording fell back to the unformatted transcript. The latest iPhone test reached this path and skipped bold, italic, and underline.
 
-`transcript-session.mjs` combines the words from all completed lines before running `processTimedWords`. This matters because a target word, the `SOL` trigger, and its command can be split across Moonshine line boundaries.
+The current adapter treats recognized text and timing data as two related but separate outputs:
+- The recognized line text is authoritative for what SOL displays.
+- A timing token is attached only when its normalized text exactly matches a recognized token in sequence.
+- An unmatched recognized token stays visible but has no timing.
+- An unmatched timing token is reported in diagnostics and is not substituted for recognized speech.
+- Jeff commands are parsed from the recognized text, so an unrelated timing mismatch does not disable formatting.
 
-Before removing any words, the adapter checks that the timed tokens cover the complete final transcript. It compares the spoken letter/number sequence in each completed line and in the full transcript with the timed-word sequence. If any line lacks timings, if the text does not match, or if a trailing partial line remains, SOL keeps the original transcript unchanged and does not remove possible commands.
+This design allows a transcript to display formatting while still marking the timeline incomplete. It never invents timestamps.
 
-The input contract for `processTimedWords(words)` is:
+## Moonshine input
 
-- `text`: recognized word or punctuation token.
-- `start`: absolute start time in seconds from the beginning of the audio stream.
-- `end`: absolute end time in seconds.
-- `confidence`: optional numeric confidence value from 0 to 1.
+The app uses `MicTranscriber` from the locally bundled Moonshine v0.1.6 WASM package.
 
-The current Moonshine type declaration is in `moonshine/types.d.ts`.
+Before loading the model, SOL requests:
 
-## Command behavior
+- `word_timestamps: "true"`
+- `keyterms: "Jeff"`
 
-The supported commands are:
+The completed-line callback yields a `TranscriptLine` with a `text` string and `words` array. The public `WordTiming` fields are `text`, `start`, `end`, and `confidence`. Start and end are absolute seconds from the beginning of the stream.
 
-- `SOL bold`
-- `SOL italic`
-- `SOL underline`
+The build patch enables `MicTranscriber.options()` in the pinned WASM wrapper and passes the word-timestamp setting into native manifest resolution. The English MediumStreaming manifest then includes `decoder_kv_with_attention.ort`.
 
-The trigger accepts `SOL` and the speech-recognition variant `SOUL`, case-insensitively. Punctuation attached to the trigger is ignored, including dotted spelling such as `S.O.L.`. Punctuation-only tokens between the trigger and command are also skipped and removed with a recognized pair. The three commands are matched without case sensitivity.
+## Token alignment algorithm
 
-A recognized pair applies its format to the immediately preceding spoken word. Both command tokens, plus punctuation-only separator tokens between them, are removed from the displayed transcript and main narration text. An ordinary use of `soul` is preserved unless it is followed by a supported command.
+For each completed line:
 
-If the command is unknown, or there is no preceding word to format, the words remain ordinary speech. Punctuation immediately attached to the target word is preserved. Punctuation reported as its own token is also preserved and receives the same formatting.
+1. Split the recognized `line.text` into whitespace-separated display tokens.
+2. Normalize each token for matching using Unicode normalization, lowercasing, and punctuation-insensitive lexical comparison.
+3. Split/normalize the timed-word tokens in the same way.
+4. Find an ordered longest-common-subsequence alignment between the recognized and timed tokens.
+5. Copy `start`, `end`, and `confidence` only for exact normalized sequence matches.
+6. Keep unmatched recognized tokens as text-only tokens.
+7. Record the recognized and timed tokens that did not match.
+8. Combine all lines in order before command parsing so a Jeff command can cross a Moonshine line boundary.
+9. Preserve any trailing partial text reported by the live text callback, but leave it untimed.
 
-A second command cannot reuse a word that was already targeted by the immediately preceding command pair. A new spoken word is required before another formatting command can be applied.
+The adapter never sorts timings or guesses positions. A line with one mismatch does not erase otherwise valid matches or block text-level command parsing.
 
-## Current app behavior
+## Output readiness flags
 
-During recording, the live view continues to show Moonshine's unprocessed live text. After Stop, SOL processes the retained completed-line word timings and displays the resulting transcript with bold, italic, and underline styling. The downloadable text file contains the processed transcript text.
+`processCompletedTranscriptLines(lines, fullTranscriptText)` returns:
 
-If complete word timing coverage is unavailable, SOL deliberately displays and downloads the original transcript unchanged. This prevents command handling from accidentally deleting speech when timing data is incomplete.
+- `words`: recognized tokens with formatting metadata and source references. Tokens with a safe timing match also contain `start`, `end`, and possibly `confidence`.
+- `commands`: the formatting commands that were parsed.
+- `removedSourceIndices`: trigger and command token indices removed from the displayed/main narration text.
+- `transcriptText` / `narrationText`: recognized text with supported command pairs removed.
+- `formattingAvailable`: true when text tokens were available to process.
+- `timingsAvailable`: true only when every output word has valid matched timestamps.
+- `timingIssue`: the reason the complete-timing gate is not satisfied.
+- `timingCoverage`, `alignedWordCount`, `totalWordCount`: timing coverage counts.
+- `diagnostics`: per-line recognized text, timed-word text, unmatched recognized/timed tokens, and invalid timing tokens.
 
-The processed word objects remain in memory after Stop, including original source timings, formatting metadata, and the `echoSource` reference for each word. The current app does not yet use these objects to process the recorded audio.
+The distinction matters:
+- When `formattingAvailable` is true but `timingsAvailable` is false, the transcript may display bold/italic/underline, but it is **not ready for synchronized video generation**.
+- When `timingsAvailable` is true, every output word has an aligned timing source.
 
-## Output contract
+## Jeff command grammar
 
-The processor result contains:
+The reserved trigger is `Jeff`, followed by exactly one of:
 
-- `words`: the words to display and read in the main narration. Each retains its original source timing, has a `formatting` object, and carries an `echoSource` reference.
-- `commands`: metadata identifying each command and its target/source indices.
-- `removedSourceIndices`: indices of the trigger and command tokens removed from the main transcript.
-- `transcriptText` and `narrationText`: the resulting text with recognized commands removed.
+- `bold`
+- `italic`
+- `underline`
 
-For ordinary words, `echoSource` points to that same recorded word. For a formatted word, `echoSource` points to the recorded command word instead. This is only an alignment instruction for the future audio stage; this module does not process or move audio.
-
-## Explicit non-goals
-
-This stage does not:
-
-- remove pauses or alter timing;
-- remove filler words or repeated words;
-- rewrite or autocorrect recognized speech;
-- preserve a separate original audio recording;
-- generate synthetic narration;
-- edit, resample, or mix recorded audio;
-- render video or export a video file.
-
-Those behaviors require separate specifications and tests. The original recording and timestamps remain untouched by this module.
+Rules:
+- Matching is case-insensitive.
+- An ordinary mention of Jeff is preserved unless it is followed immediately by a supported command.
+- Punctuation attached to the trigger is ignored for matching.
+- Punctuation-only tokens between trigger and command may be skipped and removed with the command.
+- The command applies to the immediately preceding recognized spoken word.
+- The trigger and command are removed from the displayed transcript and main narration text.
+- If the removed command token carries sentence-ending punctuation, that punctuation is transferred to the formatted word unless punctuation is already attached to the target.
+- The formatted word's `echoSource` points to the spoken command word, preserving its original timestamp when available. This will support the planned processed-echo substitution.
+- Unknown commands and commands without a preceding word remain ordinary speech.
+- A second command cannot reuse a word already consumed by the previous command pair.
 
 ## Tests
 
-Run the dependency-free Node.js test suite from the repository root:
+From the repository root:
 
 ```sh
 node --check SOL/transcript-processor.mjs
@@ -78,6 +93,31 @@ node --check SOL/transcript-session.mjs
 node --test SOL/tests/*.test.mjs
 ```
 
-The GitHub Actions workflow `.github/workflows/sol-tests.yml` runs these checks when SOL files change. The tests cover command parsing, punctuation, timing preservation, completed-line integration, commands that cross line boundaries, and safe fallback when timing coverage is incomplete.
+The SOL GitHub Actions workflow performs these checks on relevant pushes and pull requests.
 
-Real-device acceptance still requires the project owner to test the command flow on iPhone Safari.
+The latest successful test suite contains 35 tests, including:
+- Strict timed-word parsing and partial untimed word parsing.
+- The actual compiled WASM timestamp manifest and option forwarding.
+- Jeff bold, italic, and underline.
+- Punctuation transfer and no-duplicate punctuation.
+- Exact line alignment.
+- A mismatch in an unrelated word while Jeff formatting still applies.
+- Commands split across multiple completed lines.
+- Trailing partial text.
+- The repeated three-command phrase from the latest iPhone test, simulated with one timing mismatch in each line.
+
+Automated test coverage is not a substitute for an iPhone recording test. The current token-reconciliation implementation still needs real-device validation.
+
+## Explicit non-goals for this stage
+
+This module does not:
+- remove pauses or modify audio;
+- delete filler words or repetitions;
+- autocorrect or rewrite recognized speech;
+- preserve the original microphone PCM separately;
+- synthesize narration;
+- process or mix the echo track;
+- render the animated background;
+- export a video.
+
+Those are separate milestones in the technical foundation.
