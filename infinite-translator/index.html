@@ -104,7 +104,7 @@ function setFile(file){
  if(!file)return;
  selected=file;kind='source';
  info.classList.add('show');nameEl.textContent=file.name;metaEl.textContent=formatSize(file.size)+' · '+(file.type||'unknown file type');
- encodeBtn.disabled=file.size>MAX_SIZE;restoreBtn.disabled=true;clearBtn.disabled=false;
+ encodeBtn.disabled=file.size>MAX_SIZE;restoreBtn.disabled=!(file.type==='image/png'||file.name.toLowerCase().endsWith('.png'));clearBtn.disabled=false;
  previewWrap.classList.remove('show');
  setStatus(file.size>MAX_SIZE?'This file is larger than the current 16 MB limit.':'Ready. Choose a translation.');
 }
