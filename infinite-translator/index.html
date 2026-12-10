@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050505">
+<meta name="description" content="Reinterpret any file as a reversible image of its original bytes.">
+<title>Infinite Translator | Abyssal</title>
+<style>
+:root{color-scheme:dark;--bg:#050505;--panel:#0c0c0c;--text:#f7f7f7;--muted:#999;--border:#303030;--accent:#00ffc8;--ink:#001e17}
+*{box-sizing:border-box}
+html{min-height:100%;background:var(--bg)}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit}
+button,a{ -webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,.drop:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.page{width:min(900px,100%);margin:auto;padding:clamp(20px,5vw,48px) clamp(16px,4vw,32px) 44px}
+.topline{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:30px;color:#d5d5d5;font-size:.76rem;letter-spacing:.15em;text-transform:uppercase}
+.brand{display:inline-flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
+.brand-dot{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.quote{max-width:58%;color:#888;font-size:.72rem;letter-spacing:0;text-align:right;text-transform:none}
+.bar{height:2px;margin-bottom:30px;background:linear-gradient(90deg,#66877f,var(--accent),#b4c9c3)}
+.eyebrow{margin:0 0 10px;color:var(--accent);font-size:.76rem;font-weight:750;letter-spacing:.14em;text-transform:uppercase}
+h1{margin:0 0 14px;font-size:clamp(2.6rem,9vw,5rem);font-weight:780;letter-spacing:-.065em;line-height:.98;overflow-wrap:anywhere}
+h1 span{color:var(--accent)}
+.intro{max-width:690px;margin:0 0 24px;color:#bdbdbd}
+.notice{margin:0 0 22px;padding:13px 16px;border:1px solid #00ffc83d;border-radius:13px;color:#c9e9e2;font-size:.88rem}
+.panel{padding:clamp(16px,3vw,24px);border:1px solid var(--border);border-radius:17px;background:var(--panel)}
+.drop{display:flex;min-height:210px;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;border:1px dashed #555;border-radius:13px;background:#080808;text-align:center;cursor:pointer;transition:border-color .18s,background .18s}
+.drop.drag{border-color:var(--accent);background:#00ffc80b}
+.drop-icon{color:var(--accent);font-size:2.5rem;line-height:1}
+.drop strong{font-size:1.05rem}
+.muted{color:var(--muted);font-size:.84rem}
+.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
+.button{display:inline-flex;align-items:center;justify-content:center;min-height:43px;padding:9px 16px;border:1px solid #484848;border-radius:999px;background:transparent;color:#eee;cursor:pointer}
+.button.primary{border-color:var(--accent);background:var(--accent);color:var(--ink);font-weight:800}
+.button:disabled{opacity:.4;cursor:not-allowed}
+.file-info{display:none;margin-top:15px;padding:13px;border:1px solid #292929;border-radius:11px;background:#080808;overflow-wrap:anywhere}
+.file-info.show{display:block}
+.file-name{font-weight:700}
+.file-meta{color:var(--muted);font-size:.8rem}
+.preview-wrap{display:none;margin-top:18px}
+.preview-wrap.show{display:block}
+.preview{display:block;width:100%;max-height:420px;object-fit:contain;background:#000;border:1px solid #292929;border-radius:10px;image-rendering:pixelated}
+.preview-note{margin:8px 0 0;color:#888;font-size:.78rem}
+.status{min-height:1.5em;margin:14px 2px 0;color:#999;font-size:.84rem}
+.section-title{margin:28px 0 10px;font-size:1.15rem;letter-spacing:-.03em}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.step{padding:13px;border:1px solid #292929;border-radius:12px;background:#090909}
+.step b{display:block;margin-bottom:4px;color:var(--accent);font-size:.76rem;letter-spacing:.08em}
+.step span{color:#aaa;font-size:.82rem}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:34px;padding-top:20px;border-top:1px solid #292929;color:#888;font-size:.8rem}
+footer a{color:#b5b5b5;text-underline-offset:3px}
+input[type=file]{display:none}
+@media(max-width:600px){.steps{grid-template-columns:1fr}.drop{min-height:185px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="page">
+<header>
+<div class="topline"><a class="brand" href="../"><span class="brand-dot"></span><span>Abyssal</span></a><span class="quote" id="siteQuote">Commitment is key.</span></div>
+<div class="bar"></div>
+<p class="eyebrow">A reversible file experiment</p>
+<h1>Infinite <span>Translator.</span></h1>
+<p class="intro">Turn a file into a completely different kind of file without throwing away its original bytes. The first translation turns any file into an image made from its binary data. Translate that untouched image back and recover the original file.</p>
+<div class="notice"><strong>Not ordinary format conversion.</strong> This encodes the original bytes inside a lossless PNG. The picture may look like static, but it carries the exact data needed to rebuild your file.</div>
+</header>
+<section class="panel">
+<label class="drop" id="drop" for="fileInput" tabindex="0" role="button" aria-label="Choose a file to translate">
+<span class="drop-icon" aria-hidden="true">⇧</span>
+<strong>Drop a file here, or tap to choose one</strong>
+<span class="muted">Any file type · processed locally on this device</span>
+</label>
+<input id="fileInput" type="file">
+<div class="file-info" id="fileInfo"><div class="file-name" id="fileName"></div><div class="file-meta" id="fileMeta"></div></div>
+<div class="actions">
+<button class="button primary" id="encode" disabled>Translate into PNG</button>
+<button class="button" id="restore" disabled>Restore original file</button>
+<button class="button" id="clear" disabled>Clear</button>
+</div>
+<div class="preview-wrap" id="previewWrap"><canvas class="preview" id="preview"></canvas><p class="preview-note" id="previewNote"></p></div>
+<p class="status" id="status" role="status" aria-live="polite">Choose a file to begin.</p>
+</section>
+<h2 class="section-title">How the translation works</h2>
+<div class="steps">
+<div class="step"><b>01 · PACK</b><span>A tiny header stores the original name, type, and exact byte length alongside the file data.</span></div>
+<div class="step"><b>02 · REINTERPRET</b><span>Every three bytes become one RGB pixel. The PNG image is a visual map of the bytes.</span></div>
+<div class="step"><b>03 · UNPACK</b><span>Read the pixels in order, remove the header, and rebuild the original file byte-for-byte.</span></div>
+</div>
+<p class="muted" style="margin-top:18px">Important: use the downloaded PNG unchanged. JPEG conversion, resizing, screenshots, or image editing can alter pixel values and prevent exact recovery. This browser version currently limits files to 16 MB to keep memory use manageable on phones.</p>
+<footer><span>INFINITE TRANSLATOR · ABYSSAL</span><a href="../">Back to the main page</a></footer>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const input=$('fileInput'),drop=$('drop'),info=$('fileInfo'),nameEl=$('fileName'),metaEl=$('fileMeta'),encodeBtn=$('encode'),restoreBtn=$('restore'),clearBtn=$('clear'),status=$('status'),preview=$('preview'),previewWrap=$('previewWrap'),previewNote=$('previewNote');
+const MAX_SIZE=16*1024*1024;
+const MAGIC=[73,78,70,84,82,78,83,49]; // "INFTRNS1"
+let selected=null,kind='source',previewUrl=null;
+const formatSize=n=>n<1024?n+' B':n<1024*1024?(n/1024).toFixed(1)+' KB':(n/1024/1024).toFixed(2)+' MB';
+function setStatus(t){status.textContent=t}
+function setFile(file){
+ if(!file)return;
+ selected=file;kind='source';
+ info.classList.add('show');nameEl.textContent=file.name;metaEl.textContent=formatSize(file.size)+' · '+(file.type||'unknown file type');
+ encodeBtn.disabled=file.size>MAX_SIZE;restoreBtn.disabled=true;clearBtn.disabled=false;
+ previewWrap.classList.remove('show');
+ setStatus(file.size>MAX_SIZE?'This file is larger than the current 16 MB limit.':'Ready. Choose a translation.');
+}
+function clear(){
+ selected=null;input.value='';info.classList.remove('show');previewWrap.classList.remove('show');
+ encodeBtn.disabled=true;restoreBtn.disabled=true;clearBtn.disabled=true;setStatus('Choose a file to begin.');
+}
+function headerFor(file,bytes){
+ const enc=new TextEncoder(),name=enc.encode(file.name||'original.bin'),mime=enc.encode(file.type||'application/octet-stream');
+ const head=new Uint8Array(24+name.length+mime.length);
+ head.set(MAGIC,0);const view=new DataView(head.buffer);
+ view.setUint32(8,name.length,false);view.setUint32(12,mime.length,false);view.setBigUint64(16,BigInt(bytes.length),false);
+ head.set(name,24);head.set(mime,24+name.length);
+ const all=new Uint8Array(head.length+bytes.length);all.set(head);all.set(bytes,head.length);return all;
+}
+async function encodeFile(){
+ if(!selected)return;
+ try{
+  encodeBtn.disabled=true;setStatus('Reading file and building its pixel map…');
+  const original=selected,bytes=new Uint8Array(await original.arrayBuffer()),packed=headerFor(original,bytes);
+  const pixelCount=Math.ceil(packed.length/3),width=Math.ceil(Math.sqrt(pixelCount)),height=Math.ceil(pixelCount/width);
+  if(width>8192||height>8192)throw Error('The image would exceed this browser’s safe canvas dimensions.');
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d',{willReadFrequently:false});const pixels=ctx.createImageData(width,height);
+  for(let i=0,j=0;i<pixels.data.length;i+=4,j+=3){pixels.data[i]=packed[j]||0;pixels.data[i+1]=packed[j+1]||0;pixels.data[i+2]=packed[j+2]||0;pixels.data[i+3]=255;}
+  ctx.putImageData(pixels,0,0);
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG creation failed.')),'image/png'));
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(original.name.replace(/\.[^.]+$/,'')||'file')+'.translated.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  preview.width=width;preview.height=height;preview.getContext('2d').drawImage(canvas,0,0);previewWrap.classList.add('show');
+  previewNote.textContent=width+' × '+height+' pixels · '+formatSize(blob.size)+' PNG · original data embedded losslessly';
+  kind='source';restoreBtn.disabled=true;setStatus('Translation complete. Your PNG contains the original file data.');
+ }catch(e){setStatus(e.message||'Could not translate this file.')}finally{encodeBtn.disabled=!selected||selected.size>MAX_SIZE}
+}
+async function restoreFile(){
+ if(!selected)return;
+ try{
+  restoreBtn.disabled=true;setStatus('Reading PNG pixels and checking its embedded data…');
+  const bitmap=await createImageBitmap(selected);if(bitmap.width*bitmap.height>Math.ceil((MAX_SIZE+65536)/3)*1.05)throw Error('This image is larger than the current safe decoding limit.');
+  const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0);bitmap.close();
+  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data,raw=new Uint8Array(Math.floor(rgba.length/4)*3);
+  for(let i=0,j=0;i<rgba.length;i+=4,j+=3){raw[j]=rgba[i];raw[j+1]=rgba[i+1];raw[j+2]=rgba[i+2]}
+  if(!MAGIC.every((v,i)=>raw[i]===v))throw Error('This PNG does not contain an Infinite Translator file.');
+  const view=new DataView(raw.buffer),nameLength=view.getUint32(8,false),mimeLength=view.getUint32(12,false),dataLength=Number(view.getBigUint64(16,false)),start=24+nameLength+mimeLength,end=start+dataLength;
+  if(!Number.isSafeInteger(dataLength)||end>raw.length||dataLength>MAX_SIZE)throw Error('The embedded file information is invalid or exceeds the size limit.');
+  const decoder=new TextDecoder(),fileName=decoder.decode(raw.slice(24,24+nameLength))||'restored.bin',mime=decoder.decode(raw.slice(24+nameLength,start))||'application/octet-stream';
+  const blob=new Blob([raw.slice(start,end)],{type:mime}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fileName;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  setStatus('Restored '+fileName+' · '+formatSize(dataLength)+' · original bytes recovered.');
+ }catch(e){setStatus(e.message||'Could not restore this image. Use the original, untouched PNG.')}finally{restoreBtn.disabled=false}
+}
+input.addEventListener('change',()=>setFile(input.files[0]));
+drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();input.click()}});
+['dragenter','dragover'].forEach(type=>drop.addEventListener(type,e=>{e.preventDefault();drop.classList.add('drag')}));
+['dragleave','drop'].forEach(type=>drop.addEventListener(type,e=>{e.preventDefault();drop.classList.remove('drag')}));
+drop.addEventListener('drop',e=>setFile(e.dataTransfer.files[0]));
+encodeBtn.addEventListener('click',encodeFile);
+restoreBtn.addEventListener('click',restoreFile);
+clearBtn.addEventListener('click',clear);
+const fallback=['Commitment is key.','It is all about the presentation.','A drop a day will eventually fill up a well.'];
+$('siteQuote').textContent=fallback[Math.floor(Math.random()*fallback.length)];
+fetch('../quotes.md',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.text()}).then(t=>{const q=t.split(/\r?\n/).map(line=>{const m=line.match(/^\s*-\s*["“](.*?)["”]\s*$/);return m?m[1].trim():''}).filter(Boolean);if(q.length)$('siteQuote').textContent=q[Math.floor(Math.random()*q.length)]}).catch(()=>{});
+})();
+</script>
+</body>
+</html>
