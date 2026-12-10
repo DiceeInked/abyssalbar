@@ -286,10 +286,10 @@ The new adapter has passed automated regression tests, including a simulation of
 
 ## Latest code verification
 
-- Latest implementation commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e`
-- GitHub Actions run #30 passed all 35 tests.
+- Latest transcript-logic commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e`; current branch documentation commit: `e4efa77522dc654c7f6a4bec7d09c47a7967c8c1`
+- GitHub Actions run #31 passed all 35 tests, including the repeated real-world command regression.
 - The tests include the actual compiled Moonshine WASM timestamp manifest, options forwarding, TTS/G2P exports, the English Kokoro voice manifest, transcript parsing, token-level timing reconciliation, partial timing, punctuation preservation, and the repeated real-world command test.
-- The latest branch preview for this implementation reached `READY`: [Open the SOL preview](https://sol-vercel-compatibility-test-bbgi988ao-dicee-inked.vercel.app/).
+- The latest branch preview reached `READY`: [Open the SOL preview](https://sol-vercel-compatibility-test-j36b0nqe6-dicee-inked.vercel.app/).
 - This is a development preview, not a production release.
 
 Automated tests prove the deterministic code paths. They do not prove that this latest adapter now behaves correctly with real iPhone microphone data.

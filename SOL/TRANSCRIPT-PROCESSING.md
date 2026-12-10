@@ -95,7 +95,7 @@ node --test SOL/tests/*.test.mjs
 
 The SOL GitHub Actions workflow performs these checks on relevant pushes and pull requests.
 
-The latest successful test suite contains 35 tests, including:
+The latest successful test suite (run #31) contains 35 tests, including:
 - Strict timed-word parsing and partial untimed word parsing.
 - The actual compiled WASM timestamp manifest and option forwarding.
 - Jeff bold, italic, and underline.

@@ -7,7 +7,7 @@
 
 ## Latest code state
 
-- Current code commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e` plus the latest follow-up test/doc commits on this branch.
+- Transcript logic commit: `c3464f4ffa0187e5fdfe240fe778c77472d3828e`. Current branch head: `e4efa77522dc654c7f6a4bec7d09c47a7967c8c1`.
 - The app remains a minimal iPhone-first live-transcription prototype.
 - It uses the locally bundled Moonshine v0.1.6 SIMD-enabled single-threaded WASM package.
 - The app enables `word_timestamps: "true"` and biases speech recognition toward `Jeff`.
@@ -38,13 +38,13 @@ The new code specifically addresses that all-or-nothing failure mode. It token-a
 
 ## Latest transcript regression run
 
-GitHub Actions run #30 passed **35 tests**. A follow-up test now reproduces the user's repeated three-command phrase with one timed-word mismatch in each completed line and verifies that all three text formatting commands remain available. The new run is the verification result for that test update.
+GitHub Actions run #31 passed **35 tests**, including the repeated-phrase regression that simulates one timed-word mismatch in each completed line and verifies that all three formatting commands remain available.
 
 ## Current preview and device-test instruction
 
 The development preview for the current code branch is:
 
-[Open the latest SOL development preview](https://sol-vercel-compatibility-test-bbgi988ao-dicee-inked.vercel.app/)
+[Open the latest SOL development preview](https://sol-vercel-compatibility-test-j36b0nqe6-dicee-inked.vercel.app)
 
 This is a preview deployment, not production. Open it on iPhone Safari and test the phrases in `README.md` under “Verification still required on iPhone”.
 
