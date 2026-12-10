@@ -106,7 +106,11 @@ test("retains trailing partial text without inventing timestamps", () => {
   const result = processCompletedTranscriptLines(lines, "Hello there and goodbye Jeff bold");
   assert.equal(result.transcriptText, "Hello there and goodbye");
   assert.equal(result.words[3].start, undefined);
-  assert.equal(result.words[4].formatting.bold, true);
+  assert.equal(result.words[3].text, "goodbye");
+  assert.equal(result.words[3].formatting.bold, false);
+  assert.equal(result.commands.length, 1);
+  assert.equal(result.commands[0].name, "bold");
+  assert.equal(result.words[3].echoSource.text, "goodbye");
   assert.equal(result.timingsAvailable, false);
   assert.equal(result.timingIssue, "partial-word-alignment");
 });

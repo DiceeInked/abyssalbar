@@ -85,6 +85,28 @@ function makeFormatting() {
   return { bold: false, italic: false, underline: false };
 }
 
+function trailingPunctuation(text) {
+  const match = String(text).match(/[\\p{P}]+$/u);
+  return match ? match[0] : "";
+}
+
+function transferCommandPunctuation(targetWord, words, commandWord) {
+  const punctuation = trailingPunctuation(commandWord.text);
+  if (!punctuation) return;
+
+  // The target may already carry punctuation, or the recognizer may have
+  // returned it as a separate token immediately after the target.
+  const targetPunctuation = trailingPunctuation(targetWord.text);
+  if (targetPunctuation) return;
+
+  for (let i = targetWord.outputIndex + 1; i < words.length; i += 1) {
+    if (hasSpokenWord(words[i].text)) break;
+    if (trailingPunctuation(words[i].text)) return;
+  }
+
+  targetWord.text += punctuation;
+}
+
 /** Whether two transcript tokens need a visible space between them. */
 export function needsSpaceBetweenTimedWords(previousText, currentText) {
   if (!previousText || !currentText) return false;
@@ -140,6 +162,7 @@ function processWords(inputWords, { allowUntimed = false } = {}) {
         if (previousSpokenWord && COMMAND_NAMES.has(commandName)) {
           previousSpokenWord.formatting[commandName] = true;
           previousSpokenWord.echoSource = makeSourceReference(commandWord, commandIndex);
+          transferCommandPunctuation(previousSpokenWord, words, commandWord);
 
           // Separately tokenized punctuation stays visually attached to its word.
           for (let i = previousSpokenWord.outputIndex + 1; i < words.length; i += 1) {

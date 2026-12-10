@@ -187,3 +187,21 @@ test("partial transcript words can be formatted without inventing timestamps", (
 test("strict timed-word processor still rejects words with missing timing", () => {
   assert.throws(() => processTimedWords([{ text: "Apple" }]), TypeError);
 });
+
+
+test("moves sentence punctuation off the removed command and onto its target", () => {
+  const result = processTimedWords([
+    timed("hello", 0, 0.3), timed("Jeff", 0.31, 0.4), timed("bold!", 0.41, 0.7)
+  ]);
+  assert.equal(result.transcriptText, "hello!");
+  assert.equal(result.words[0].text, "hello!");
+  assert.equal(result.words[0].formatting.bold, true);
+  assert.equal(result.words[0].echoSource.text, "bold!");
+});
+
+test("does not duplicate punctuation already attached to the target", () => {
+  const result = processTimedWords([
+    timed("hello.", 0, 0.3), timed("Jeff", 0.31, 0.4), timed("italic.", 0.41, 0.7)
+  ]);
+  assert.equal(result.transcriptText, "hello.");
+});
