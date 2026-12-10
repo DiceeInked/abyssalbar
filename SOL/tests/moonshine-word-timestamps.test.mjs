@@ -104,3 +104,14 @@ test("Transcriber forwards the timestamp option into both manifest lookup and na
     transcriber.close();
   }
 });
+
+
+test("compiled single-threaded WASM exposes its TTS and G2P APIs", async () => {
+  const module = await loadMoonshineModule();
+
+  assert.equal(typeof module.TextToSpeech, "function");
+  assert.equal(typeof module.ttsDependencies, "function");
+  assert.equal(typeof module.ttsVoices, "function");
+  assert.equal(typeof module.GraphemeToPhonemizer, "function");
+  assert.equal(typeof module.g2pDependencies, "function");
+});
