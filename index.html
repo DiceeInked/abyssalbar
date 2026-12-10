@@ -109,6 +109,19 @@
       outline-offset: 4px;
     }
 
+    .translator-link {
+      color: var(--teal);
+      font-size: clamp(10px, 2.4vw, 13px);
+      letter-spacing: .12em;
+      text-decoration: none;
+      text-align: center;
+    }
+
+    .translator-link:focus-visible {
+      outline: 1px dashed var(--teal);
+      outline-offset: 5px;
+    }
+
     @media (max-height: 440px) {
       main {
         gap: 22px;
@@ -156,6 +169,8 @@
          |_____________________________________________| /
          |_____________________________________________|/</pre>
     </section>
+
+    <a class="translator-link" href="./infinite-translator/">INFINITE TRANSLATOR</a>
   </main>
 </body>
 </html>
