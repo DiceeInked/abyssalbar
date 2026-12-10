@@ -8,9 +8,90 @@
  * No audio is uploaded or persisted by this module.
  */
 import { Transcriber, ModelArch } from "./moonshine/index.js";
-import { downmixToMono, resampleTo16k } from "./moonshine/mic-transcriber.js";
+import { downmixToMono } from "./moonshine/mic-transcriber.js";
 
 export const MOONSHINE_SAMPLE_RATE = 16000;
+
+/**
+ * Stateful linear resampler. Unlike resampling each AudioWorklet block at
+ * position zero, this carries the fractional input position across blocks so
+ * each block boundary does not restart the sample clock.
+ */
+export class StreamingLinearResampler {
+  constructor(inputRate, outputRate = MOONSHINE_SAMPLE_RATE) {
+    if (!Number.isFinite(inputRate) || inputRate <= 0 ||
+        !Number.isFinite(outputRate) || outputRate <= 0) {
+      throw new RangeError("Sample rates must be positive finite numbers.");
+    }
+    this.inputRate = inputRate;
+    this.outputRate = outputRate;
+    this.ratio = inputRate / outputRate;
+    this.inputSamplesSeen = 0;
+    this.nextOutputPosition = 0;
+    this.previousSample = null;
+    this.closed = false;
+  }
+
+  process(input) {
+    if (this.closed) throw new Error("The resampler has been flushed.");
+    if (!(input instanceof Float32Array)) {
+      throw new TypeError("Resampler input must be a Float32Array.");
+    }
+    if (input.length === 0) return new Float32Array(0);
+    if (this.inputRate === this.outputRate) {
+      this.inputSamplesSeen += input.length;
+      this.previousSample = input[input.length - 1];
+      this.nextOutputPosition = this.inputSamplesSeen;
+      return new Float32Array(input);
+    }
+
+    const oldInputCount = this.inputSamplesSeen;
+    const newInputCount = oldInputCount + input.length;
+    const output = [];
+    while (this.nextOutputPosition + 1 < newInputCount) {
+      const leftIndex = Math.floor(this.nextOutputPosition);
+      const fraction = this.nextOutputPosition - leftIndex;
+      let left;
+      let right;
+
+      if (leftIndex < oldInputCount) {
+        if (leftIndex !== oldInputCount - 1 || this.previousSample === null) {
+          throw new Error("Resampler lost its previous-sample boundary state.");
+        }
+        left = this.previousSample;
+        right = input[0];
+      } else {
+        const localIndex = leftIndex - oldInputCount;
+        left = input[localIndex];
+        right = input[localIndex + 1];
+      }
+
+      output.push(left + (right - left) * fraction);
+      this.nextOutputPosition += this.ratio;
+    }
+
+    this.inputSamplesSeen = newInputCount;
+    this.previousSample = input[input.length - 1];
+    return Float32Array.from(output);
+  }
+
+  flush() {
+    if (this.closed) return new Float32Array(0);
+    this.closed = true;
+
+    if (this.inputRate === this.outputRate ||
+        this.previousSample === null ||
+        this.nextOutputPosition > this.inputSamplesSeen - 1) {
+      return new Float32Array(0);
+    }
+
+    // The final source sample is an available endpoint. Hold it for the final
+    // fractional output position rather than dropping the recording's tail.
+    const output = new Float32Array([this.previousSample]);
+    this.nextOutputPosition += this.ratio;
+    return output;
+  }
+}
 
 function defaultGetUserMedia(constraints) {
   if (!globalThis.navigator?.mediaDevices?.getUserMedia) {
@@ -197,6 +278,7 @@ export class SharedCaptureSession {
     this.captureSampleRate = null;
     this.captureChunkCount = 0;
     this.lastStatsSampleCount = 0;
+    this.resampler = null;
     this.running = false;
     this.closed = false;
     this.startedAtContextTime = null;
@@ -245,6 +327,10 @@ export class SharedCaptureSession {
       if (!Number.isFinite(this.captureSampleRate) || this.captureSampleRate <= 0) {
         throw new Error("The browser returned an invalid microphone sample rate.");
       }
+      this.resampler = new StreamingLinearResampler(
+        this.captureSampleRate,
+        MOONSHINE_SAMPLE_RATE
+      );
 
       this.stream = this.transcriber.createStream();
       this.stream.addListener({
@@ -288,15 +374,15 @@ export class SharedCaptureSession {
 
     // Only the second copy is resampled for Moonshine. The source recording
     // remains at the AudioContext's actual sample rate.
-    const modelAudio = resampleTo16k(original, this.captureSampleRate);
-    const modelCopy = modelAudio === original
-      ? new Float32Array(modelAudio)
-      : modelAudio;
-
-    if (modelCopy.length > 0 && this.stream) {
-      this.stream.addAudio(modelCopy, MOONSHINE_SAMPLE_RATE);
-      this.stream.transcribe();
-      this.resampledSampleCount += modelCopy.length;
+    try {
+      const modelCopy = this.resampler.process(original);
+      if (modelCopy.length > 0 && this.stream) {
+        this.stream.addAudio(modelCopy, MOONSHINE_SAMPLE_RATE);
+        this.stream.transcribe();
+        this.resampledSampleCount += modelCopy.length;
+      }
+    } catch (error) {
+      this.reportError(error);
     }
 
     if (typeof this.callbacks.onAudioChunk === "function") {
@@ -374,6 +460,11 @@ export class SharedCaptureSession {
 
     if (this.stream) {
       try {
+        const finalResampledAudio = this.resampler?.flush();
+        if (finalResampledAudio?.length) {
+          this.stream.addAudio(finalResampledAudio, MOONSHINE_SAMPLE_RATE);
+          this.resampledSampleCount += finalResampledAudio.length;
+        }
         // Moonshine Stream.stop() performs the final forced transcription pass.
         this.stream.stop();
       } catch (error) {

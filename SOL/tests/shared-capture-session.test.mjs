@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 
 import {
   MOONSHINE_SAMPLE_RATE,
-  SharedCaptureSession
+  SharedCaptureSession,
+  StreamingLinearResampler
 } from "../shared-capture-session.mjs";
 import { ModelArch } from "../moonshine/enums.js";
 import { downmixToMono, resampleTo16k } from "../moonshine/mic-transcriber.js";
@@ -108,10 +109,12 @@ test("loads Moonshine with word timestamps and Jeff key term", async () => {
   const harness = makeHarness();
   await harness.session.load();
 
-  assert.deepEqual(
-    harness.calls.loadedOptions,
-    { onProgress: harness.calls.loadedOptions.onProgress }
-  );
+  assert.equal(harness.calls.loadedOptions.language, "en");
+  assert.equal(harness.calls.loadedOptions.modelArch, ModelArch.MediumStreaming);
+  assert.deepEqual(harness.calls.loadedOptions.transcriberOptions, {
+    word_timestamps: "true",
+    keyterms: "Jeff"
+  });
   assert.equal(typeof harness.calls.loadedOptions.onProgress, "function");
 });
 
@@ -228,3 +231,38 @@ test("does not accept audio after stop", async () => {
   assert.equal(harness.session.getRecording().sampleCount, 0);
 });
 
+
+
+test("streaming resampler preserves a continuous 48 kHz to 16 kHz sample clock", () => {
+  const input = new Float32Array(4800);
+  for (let i = 0; i < input.length; i++) input[i] = Math.sin(i * 0.013);
+  const whole = new StreamingLinearResampler(48000, 16000).process(input);
+
+  const chunkedResampler = new StreamingLinearResampler(48000, 16000);
+  const chunkedParts = [];
+  for (let offset = 0; offset < input.length; offset += 128) {
+    chunkedParts.push(chunkedResampler.process(input.slice(offset, offset + 128)));
+  }
+  chunkedParts.push(chunkedResampler.flush());
+  const chunkedLength = chunkedParts.reduce((sum, part) => sum + part.length, 0);
+  const chunked = new Float32Array(chunkedLength);
+  let writeOffset = 0;
+  for (const part of chunkedParts) {
+    chunked.set(part, writeOffset);
+    writeOffset += part.length;
+  }
+
+  assert.equal(whole.length, 1600);
+  assert.equal(chunked.length, whole.length);
+  for (let i = 0; i < whole.length; i++) {
+    assert.ok(Math.abs(chunked[i] - whole[i]) < 1e-6);
+  }
+});
+
+test("streaming resampler rejects invalid rates and use after flush", () => {
+  assert.throws(() => new StreamingLinearResampler(0), RangeError);
+  const resampler = new StreamingLinearResampler(48000);
+  resampler.process(new Float32Array([0, 1, 0]));
+  resampler.flush();
+  assert.throws(() => resampler.process(new Float32Array([0])), /flushed/);
+});
