@@ -5,6 +5,7 @@ import {
   MOONSHINE_SAMPLE_RATE,
   SharedCaptureSession
 } from "../shared-capture-session.mjs";
+import { ModelArch } from "../moonshine/enums.js";
 import { downmixToMono, resampleTo16k } from "../moonshine/mic-transcriber.js";
 
 function makeHarness(overrides = {}) {

@@ -30,12 +30,9 @@ function defaultCreateAudioContext() {
 
 async function defaultLoadTranscriber(options) {
   return Transcriber.load({
-    language: "en",
-    modelArch: ModelArch.MediumStreaming,
-    options: {
-      word_timestamps: "true",
-      keyterms: "Jeff"
-    },
+    language: options.language,
+    modelArch: options.modelArch,
+    options: options.transcriberOptions,
     onProgress: options.onProgress
   });
 }
@@ -174,7 +171,7 @@ export class SharedCaptureSession {
     onLine = () => {},
     onError = () => {},
     onAudioStats = () => {},
-    onAudioChunk = () => {}
+    onAudioChunk = null
   } = {}) {
     this.getUserMedia = getUserMedia;
     this.createAudioContext = createAudioContext;
@@ -199,6 +196,7 @@ export class SharedCaptureSession {
     this.resampledSampleCount = 0;
     this.captureSampleRate = null;
     this.captureChunkCount = 0;
+    this.lastStatsSampleCount = 0;
     this.running = false;
     this.closed = false;
     this.startedAtContextTime = null;
@@ -212,6 +210,12 @@ export class SharedCaptureSession {
     if (this.transcriber) return this;
 
     this.transcriber = await this.loadTranscriber({
+      language: "en",
+      modelArch: ModelArch.MediumStreaming,
+      transcriberOptions: {
+        word_timestamps: "true",
+        keyterms: "Jeff"
+      },
       onProgress: (loaded, total, file) => {
         const fraction = total > 0 ? Math.min(1, loaded / total) : 0;
         this.callbacks.onProgress(fraction, file, { loaded, total });
@@ -295,8 +299,17 @@ export class SharedCaptureSession {
       this.resampledSampleCount += modelCopy.length;
     }
 
-    this.callbacks.onAudioChunk(new Float32Array(original));
-    this.emitStats();
+    if (typeof this.callbacks.onAudioChunk === "function") {
+      this.callbacks.onAudioChunk(new Float32Array(original));
+    }
+
+    // The worklet can deliver hundreds of chunks per second. UI listeners only
+    // need periodic meter updates, not a DOM update for every audio quantum.
+    if (this.originalSampleCount - this.lastStatsSampleCount >=
+        this.captureSampleRate * 0.25) {
+      this.lastStatsSampleCount = this.originalSampleCount;
+      this.emitStats();
+    }
   }
 
   emitStats() {
