@@ -5,6 +5,7 @@ import { loadMoonshineModule } from "../moonshine/module.js";
 import { MicTranscriber } from "../moonshine/mic-transcriber.js";
 import { ModelArch } from "../moonshine/enums.js";
 import { Transcriber } from "../moonshine/transcriber.js";
+import { TextToSpeech } from "../moonshine/text-to-speech.js";
 
 function manifestFiles(manifest) {
   return (manifest.groups || []).flatMap(group =>
@@ -114,4 +115,28 @@ test("compiled single-threaded WASM exposes its TTS and G2P APIs", async () => {
   assert.equal(typeof module.ttsVoices, "function");
   assert.equal(typeof module.GraphemeToPhonemizer, "function");
   assert.equal(typeof module.g2pDependencies, "function");
+});
+
+
+test("compiled TTS module exposes an English Kokoro voice catalog and asset manifest", async () => {
+  const voices = await TextToSpeech.voices({
+    language: "en-us",
+    voice: "kokoro_af_heart"
+  });
+
+  assert.ok(Array.isArray(voices));
+  assert.ok(
+    voices.some(voice => typeof voice.id === "string" && voice.id.length > 0),
+    "the English voice catalog should return at least one usable voice entry"
+  );
+
+  const module = await loadMoonshineModule();
+  const manifest = JSON.parse(module.ttsDependencies("en-us", "kokoro_af_heart"));
+  const files = manifestFiles(manifest);
+
+  assert.ok(files.length > 0, "a catalog TTS voice should resolve to model assets");
+  assert.ok(
+    manifest.groups.some(group => typeof group.base_url === "string" && group.base_url.length > 0),
+    "TTS manifest groups should identify an asset source"
+  );
 });
