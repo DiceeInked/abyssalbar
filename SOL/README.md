@@ -40,12 +40,12 @@ The synthetic voice is the main narration. Because it reads the prepared transcr
 
 SOL uses a deliberately small command grammar.
 
-A command is identified by the spoken trigger **SOL**, followed by one supported command. The command applies to the immediately preceding spoken word. Matching is case-insensitive. Because speech recognition may transcribe the spoken trigger as **SOUL**, that spelling is accepted as an alias too. Punctuation attached to the trigger, or punctuation-only tokens between the trigger and command, do not prevent recognition. For example, `S.O.L.`, `SOL, bold`, and `soul. underline` are accepted. An ordinary use of “soul” is preserved unless it is followed by one of the supported commands.
+A command is identified by the spoken trigger **Jeff**, followed by one supported command. The command applies to the immediately preceding spoken word. Matching is case-insensitive. Punctuation attached to the trigger, or punctuation-only tokens between the trigger and command, do not prevent recognition. An ordinary mention of “Jeff” is preserved unless it is followed immediately by one of the supported commands. The app also gives “Jeff” to Moonshine as a key term to encourage that spelling, but this does not guarantee perfect recognition. The parser does not accept the previous SOL/SOUL trigger.
 
 For example:
 
 ```text
-I really like puppies. SOL underline.
+I really like puppies. Jeff underline.
 ```
 
 This should produce the equivalent of:
@@ -58,18 +58,19 @@ The first commands are:
 
 | Spoken command | Text result |
 | --- | --- |
-| `SOL underline` | Underline the preceding word |
-| `SOL bold` | Make the preceding word bold |
-| `SOL italic` | Italicize the preceding word |
+| `Jeff underline` | Underline the preceding word |
+| `Jeff bold` | Make the preceding word bold |
+| `Jeff italic` | Italicize the preceding word |
 
 Command rules:
 
 - Commands are one word each. Do not support multi-word instructions such as "underline the last three words."
 - The command applies to the previous word, not a range of words.
-- The trigger word and command should not appear in the displayed transcript.
+- The trigger word and command should not appear in the processed displayed transcript.
 - The trigger word and command should not be spoken by the main synthetic narration.
 - The command should be interpreted as an instruction, not as part of the user's ordinary spoken message.
 - Punctuation immediately before a command should not prevent it from targeting the preceding word.
+- A normal use of the name Jeff remains ordinary speech unless it is immediately followed by one of the three supported commands.
 - The command list can be expanded later, but the initial implementation should stay simple and reliable.
 
 ## 4. Audio design
@@ -101,12 +102,12 @@ When a command formats a word, the main synthetic voice still says the original 
 
 Example:
 
-**User recording:** "I really like puppies. SOL underline."
+**User recording:** "I really like puppies. Jeff underline."
 
 - **Main synthetic voice:** "I really like puppies."
 - **Processed secondary voice:** Echoes the spoken words, but at the formatted word it echoes "underline" instead of "puppies."
 
-The trigger word "SOL" is not intended to be spoken in either finished layer.
+The trigger word "Jeff" is not intended to be spoken in either finished layer.
 
 This command substitution is an intentional creative effect and should not change what the main narration says.
 
@@ -211,7 +212,7 @@ The built-in browser speech-recognition API should not be the only transcription
 These are development milestones, not a reduction of the intended final feature set.
 
 1. **Recording foundation:** Build the mobile interface, microphone recording, finish flow, and a reliable transcript.
-2. **Transcript and commands:** Add word timing, the SOL command parser, and the initial underline, bold, and italic commands.
+2. **Transcript and commands:** Add word timing, the Jeff command parser, and the initial underline, bold, and italic commands.
 3. **Synthetic narration:** Generate the main synthetic voice and establish a shared timing system.
 4. **Processed echo:** Add the synchronized, bitcrushed and filtered original voice, including command-word substitution.
 5. **Visual renderer:** Add the white text, black-to-indigo gradient, animated vortex, and audio-reactive brightness.
@@ -250,65 +251,66 @@ These details should be decided during development rather than silently assumed:
 **This document is the current source of truth for SOL's intended behavior.** New implementation decisions should preserve the requirements above unless the project owner explicitly changes them.
 
 
-## 12. Current prototype status
+# SOL development status
 
-The first browser prototype is available at `SOL/index.html`.
+**Product specification:** `README.md`  
+**Technical plan:** `TECHNICAL-FOUNDATION.md`  
+**Current work branch:** `sol/transcript-processing`
 
-Implemented in the current prototype:
+## Confirmed hosting and browser compatibility
 
-- Mobile-first recording interface with microphone permission handling.
-- Microphone audio recording through the browser MediaRecorder API.
-- Live browser speech recognition when the browser provides it, with manual transcript entry and correction as a fallback.
-- Initial spoken command parsing for `SOL underline`, `SOL bold`, and `SOL italic`.
-- Live visual preview with the moving black-to-indigo vortex, responding to microphone energy while recording.
-- Local device text-to-speech voice selection and playback preview.
-- A browser video export path that combines the animated canvas with a processed version of the original recording.
+The project owner tested the following on an actual iPhone using separate Vercel compatibility pages:
 
-Known prototype limitations:
+- The Vercel origin returned the expected COOP/COEP headers.
+- Safari reported `crossOriginIsolated` and `SharedArrayBuffer` as available and created shared WebAssembly memory.
+- A separate multithreaded Moonshine v0.1.6 browser test loaded and transcribed microphone speech accurately.
+- A separate timestamp test returned words with individual start and end positions.
 
-- Browser speech recognition is not a dependable final transcription engine. A reliable transcription service and true word-level alignment are still needed.
-- The transcript's current reveal timing during export is a simple progression, not accurate per-word synchronization.
-- Device speech synthesis is available for preview only. It is not yet embedded as the main narration in the exported video.
-- The current exported video's audio is a processed version of the original recording used temporarily. It does not yet implement the final two-layer synthetic narration plus quiet processed echo.
-- Command-word substitution in the processed echo is not yet implemented.
-- Automatic pause shortening is not yet implemented.
-- The browser-native voice list depends on the voices installed on the device and does not yet provide a dedicated customizable robotic voice.
+These were separate compatibility tests. They do not prove that the main app has switched to the multithreaded package or preserves a separate original-audio recording.
 
-The current prototype is an early working foundation, not the completed SOL experience. The next major engineering step is choosing and integrating transcription and text-to-speech services with word-level timing that can feed the same export timeline.
+## Vercel project
 
+The Vercel project is named `sol-vercel-compatibility-test` and is associated with `DiceeInked/abyssalbar`. It is a preview/compatibility project, not a production release.
 
-## 13. Current prototype status
+The project Root Directory is `SOL`, and `SOL/vercel.json` configures the cross-origin isolation headers. The preview for commit `64f7073` reached `READY`. Preview URL: `https://sol-vercel-compatibility-test-k5ntvljy4-dicee-inked.vercel.app/`. It is a branch preview, not a production deployment.
 
-SOL is still an early live-transcription prototype, not the completed speech-to-video product.
+## Verified and failed milestones
 
-### Hosting and repository
+- **Live transcription:** passed the user's iPhone test. The model downloaded and accurately transcribed a live microphone test.
+- **Standalone word timestamps:** passed a separate iPhone compatibility test, returning individual word start/end positions.
+- **Previous integrated command attempt:** failed the user's iPhone test. The recognized SOL/SOUL trigger and command remained in the transcript, and no formatting appeared. This was not a successful milestone.
+- **Current Jeff command implementation:** updated in code, covered by automated tests, and deployed to a preview. It has **not yet been retested on the user's iPhone**.
+- **Video generation:** not implemented or tested.
 
-- GitHub repository: `DiceeInked/abyssalbar`; GitHub is the source of truth.
-- The Vercel project `sol-vercel-compatibility-test` is used for preview and compatibility work. It is not a production release.
-- The app's Vercel project root is `SOL/`. `SOL/vercel.json` supplies the COOP and COEP response headers used for cross-origin isolation.
-- Earlier iPhone tests established that Vercel can serve the required headers and that Safari can use SharedArrayBuffer and shared WebAssembly memory. Those checks were performed on separate compatibility pages, not on the finished SOL workflow.
+## Current application state
 
-### Latest iPhone verification
+- `SOL/index.html` provides the minimal Start/Stop recording flow, live transcript display, and plain-text transcript download.
+- It imports the locally bundled `./moonshine/index.js` package and uses `MicTranscriber` with `ModelArch.MediumStreaming`.
+- The bundled Moonshine package remains SIMD-enabled and single-threaded.
+- The app retains completed `TranscriptLine` objects from Moonshine's `onLine` callback, including their `words` arrays and word-level timestamps.
+- `transcript-session.mjs` combines the completed-line words, checks line-level text/timing agreement and complete final-transcript coverage, and preserves the original transcript if the check fails.
+- `transcript-processor.mjs` reserves only `Jeff` followed by `bold`, `italic`, or `underline`. It removes the trigger and command from processed transcript text, applies formatting to the immediately preceding word, and retains the command word's timing reference for future echo substitution.
+- The app calls Moonshine's key-term feature with `Jeff` to encourage that spelling. This bias does not guarantee speech-recognition accuracy.
+- The result screen distinguishes missing or mismatched timing data from a case where timings are available but no Jeff command was recognized.
+- GitHub Actions run #17 for commit `64f7073` passed JavaScript syntax checks, Vercel configuration validation, and all 23 SOL unit tests.
 
-The project owner opened the latest Vercel preview on their iPhone, confirmed that the speech model downloaded completely, and confirmed that the main SOL page accurately transcribed their spoken test. This validates the deployed live-transcription milestone. It does not validate the not-yet-implemented video creation pipeline.
+## Current verification step
 
-### Current transcription page
+Test the preview on the user's iPhone with these cases:
 
-- `SOL/index.html` is a single-page live-transcription interface with Start, Stop, and transcript download.
-- It imports the locally bundled Moonshine JavaScript package from `./moonshine/index.js` and uses `MicTranscriber` with the English streaming model.
-- The repository's bundled Moonshine v0.1.6 build is SIMD-enabled and single-threaded. A separate multithreaded Moonshine compatibility test succeeded on the user's iPhone, but that build has not yet replaced the app's bundled package.
-- A separate word-timing compatibility test also succeeded on the user's iPhone and returned word start/end times. The current recording page does not yet retain those word-timing records.
+1. Say: `The word apple. Jeff bold.` Expected: "apple" is bold, and "Jeff bold" is removed.
+2. Say: `This is interesting. Jeff italic.` Expected: "interesting" is italic, and "Jeff italic" is removed.
+3. Say: `Look at this. Jeff underline.` Expected: "this" is underlined, and "Jeff underline" is removed.
+4. Say: `My friend Jeff likes Google Slides.` Expected: unchanged ordinary speech.
+5. Include a phrase where Moonshine splits the trigger and command across separate transcript lines.
 
-### Transcript processing
+The result screen should make it clear whether processing was skipped because word timings were missing/mismatched or because no Jeff command was detected. Do not mark the command-processing milestone iPhone-verified until these tests pass on the actual device.
 
-- `SOL/transcript-processor.mjs` is a pure processing module for timed words.
-- Its tested command grammar supports case-insensitive SOL/SOUL trigger spellings, dotted or punctuated trigger text, punctuation-only tokens between trigger and command, and the three one-word formatting commands.
-- The parser preserves original timing references and records the command-word source for later echo substitution.
-- This module is not yet connected to `SOL/index.html` or to a live Moonshine timestamp session.
-- GitHub Actions runs syntax checks and the deterministic Node.js transcript tests when SOL files change.
+## Not implemented yet
 
-### Not implemented yet
-
-The current app does not yet capture and preserve the original audio in a shared PCM pipeline, apply spoken formatting to the live transcript, perform pause trimming, generate the final synthetic narration, create the processed echo layer, render the animated background/text, or export the final video. Its current download is a plain-text transcript.
-
-The next implementation step is to connect Moonshine's real `TranscriptLine.words` timing records to the recorder and the tested processor, while preserving the existing Start/Stop behavior. That integration must be tested on an actual iPhone before it is marked complete.
+- A shared microphone capture pipeline that preserves the original PCM recording as a second audio source.
+- Pause shortening.
+- Synthetic narration generation and verified word alignment.
+- Processed echo audio and command-word substitution.
+- The animated background and synchronized text renderer.
+- Final video encoding, download, and playback verification.

@@ -12,7 +12,7 @@ SOL is a browser-based, iPhone-first tool that turns one microphone recording in
 
 The intended output contains:
 - The user's spoken message, transcribed and cleaned only according to explicit editing rules.
-- Short spoken formatting commands such as `SOL bold`, `SOL italic`, and `SOL underline`, removed from the displayed transcript and main narration.
+- Short spoken formatting commands such as `Jeff bold`, `Jeff italic`, and `Jeff underline`, removed from the displayed transcript and main narration.
 - A clearly synthetic main narration voice.
 - A quieter, processed layer made from the user's original recording.
 - A dark black-to-indigo animated background with a subtle audio-reactive vortex.
@@ -77,7 +77,7 @@ The current package declarations expose:
 
 The implementation must retain word timestamps rather than only storing the final plain-text transcript. These timestamps are needed for pause analysis, command location, and text timing.
 
-The main page now retains completed `TranscriptLine` objects from `onLine`, including each line's `words` array. The app combines completed-line words before processing so a formatting command can cross a line boundary. It validates that timed tokens cover the full final transcript and preserves the untouched transcript if timing coverage is incomplete. This integration still needs an iPhone retest.
+The main page retains completed `TranscriptLine` objects from `onLine`, including each line's `words` array. The app combines completed-line words before processing so a formatting command can cross a line boundary. It validates line text against timed words and checks that the timed words cover the full final transcript. The previous SOL/SOUL integrated attempt was tested on iPhone and failed: the trigger and command remained in the transcript and no formatting appeared. The current Jeff implementation is deployed for retesting, but has not yet passed an iPhone test.
 
 ### 3.3 Transcript processing
 
@@ -85,7 +85,7 @@ Build a deterministic transcript-processing layer that does not depend on an AI 
 
 Initial rules:
 - Preserve the user's wording.
-- Recognize only the explicitly reserved `SOL` formatting commands.
+- Recognize only the explicitly reserved `Jeff` formatting commands.
 - Apply each formatting command to the immediately preceding word, including when punctuation comes before the command.
 - Remove the trigger and command from the main narration and displayed transcript.
 - Preserve command audio for the special processed-echo substitution described in the product README.
@@ -263,9 +263,9 @@ Verified from the repository and the recent compatibility tests:
 
 - `SOL/index.html` remains a single-page live-transcription prototype. It imports the local `./moonshine/index.js` package, creates a `MicTranscriber`, uses `ModelArch.MediumStreaming`, and retains live text/completed-line callbacks.
 - `SOL/moonshine/BUILD-INFO.txt` identifies the bundled package as Moonshine v0.1.6, SIMD-enabled and single-threaded.
-- The main page does not yet preserve a separate original-audio recording/PCM stream or store detailed word-level `WordTiming` records.
-- The page does not yet integrate the transcript processor, TTS, command-substituted processed echo, pause processing, animated rendering, or video export.
-- `SOL/transcript-processor.mjs` is the deterministic command processor. `SOL/transcript-session.mjs` adapts completed Moonshine lines into one timed-word sequence and safely falls back to the original transcript if timing coverage is incomplete. Tests cover command parsing, line-boundary commands, timing preservation, and fallback behavior.
+- The main page retains completed Moonshine `TranscriptLine` records and their word-level `WordTiming` values, but does not yet preserve a separate original-audio recording/PCM stream.
+- The app now calls the deterministic Jeff transcript processor after validating timing coverage. TTS, command-substituted processed echo, pause processing, animated rendering, and video export remain unimplemented.
+- `SOL/transcript-processor.mjs` is the deterministic Jeff command processor. `SOL/transcript-session.mjs` adapts completed Moonshine lines into one timed-word sequence and reports specific fallback reasons when timing coverage is incomplete. Tests cover command parsing, ordinary mentions of Jeff, prior-trigger rejection, line-boundary commands, timing preservation, and fallback behavior.
 - `.github/workflows/sol-tests.yml` runs JavaScript syntax checks and the SOL Node.js unit tests on relevant pushes and pull requests.
 - `.github/workflows/build-sol-single-threaded.yml` is a separate package-build workflow. It is not the SOL regression suite and should not be mistaken for proof that the app has switched to multithreaded WASM.
 - Separate Vercel compatibility pages have been tested successfully by the project owner on iPhone for response headers/shared WebAssembly memory, multithreaded Moonshine transcription, and word-level timestamps. Those results remain separate from the main page's implementation.
