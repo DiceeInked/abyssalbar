@@ -93,8 +93,6 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
 (() => {
   "use strict";
 
-  const MOONSHINE_URL = "./moonshine/index.js";
-
   const errorBox = document.getElementById("errorBox");
   const errorCode = document.getElementById("errorCode");
   const errorMessage = document.getElementById("errorMessage");
@@ -116,7 +114,8 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   const downloadButton = document.getElementById("downloadButton");
   const againButton = document.getElementById("againButton");
 
-  let mic = null;
+  let captureSession = null;
+  let originalRecording = null;
   let starting = false;
   let recording = false;
   let committedLines = [];
@@ -284,16 +283,15 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   }
 
   async function releaseMic() {
-    if (!mic) return;
-    const activeMic = mic;
-    mic = null;
+    if (!captureSession) return;
+    const activeSession = captureSession;
+    captureSession = null;
     try {
-      await withTimeout(activeMic.stop(), 5000, "Microphone stop timed out.");
-    } catch (error) {
-      console.warn("SOL microphone cleanup:", error);
-    }
-    try {
-      await withTimeout(activeMic.close(), 5000, "Microphone cleanup timed out.");
+      originalRecording = await withTimeout(
+        activeSession.stop(),
+        5000,
+        "Microphone cleanup timed out."
+      );
     } catch (error) {
       console.warn("SOL microphone cleanup:", error);
     }
@@ -310,6 +308,7 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     partialLine = "";
     finalTranscript = "";
     finalProcessing = null;
+    originalRecording = null;
     renderTranscript();
 
     startButton.disabled = true;
@@ -318,29 +317,24 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
     showLoadingProgress();
 
     try {
-      const [moonshineModule, transcriptModule] = await withTimeout(
+      const [captureModule, transcriptModule] = await withTimeout(
         Promise.all([
-          import(MOONSHINE_URL),
+          import("./shared-capture-session.mjs"),
           import("./transcript-session.mjs")
         ]),
         45000,
         "The speech engine modules took too long to load."
       );
-      const { MicTranscriber, ModelArch } = moonshineModule;
+      const { SharedCaptureSession } = captureModule;
       transcriptTools = transcriptModule;
 
       currentStage = "model";
-      mic = new MicTranscriber()
-        .modelArch(ModelArch.MediumStreaming)
-        .options({
-          word_timestamps: "true",
-          keyterms: "Jeff"
-        })
-        .onText((text) => {
+      captureSession = new SharedCaptureSession({
+        onText: text => {
           partialLine = String(text || "").trim();
           renderTranscript();
-        })
-        .onLine((line) => {
+        },
+        onLine: line => {
           if (line && typeof line === "object") {
             completedLines.push({
               ...line,
@@ -353,21 +347,25 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
           if (text) committedLines.push(text);
           partialLine = "";
           renderTranscript();
-        })
-        .onProgress((fraction, file, bytes) => {
+        },
+        onProgress: (fraction, file, bytes) => {
           updateLoadingProgress(fraction, file, bytes);
           setStatus("Loading speech model…");
-        });
+        },
+        onError: error => {
+          showError("SOL-005", "The microphone or speech stream reported an error.", error);
+        }
+      });
 
       await withTimeout(
-        mic.load(),
+        captureSession.load(),
         300000,
         "The speech model did not finish loading within 5 minutes."
       );
       hideLoadingProgress();
       currentStage = "microphone";
       setStatus("Starting microphone…");
-      await mic.start();
+      await captureSession.start();
 
       recording = true;
       starting = false;
@@ -396,23 +394,24 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   }
 
   async function stop() {
-    if (!recording || !mic) return;
+    if (!recording || !captureSession) return;
 
     recording = false;
     stopButton.disabled = true;
     setStatus("Finishing transcript…");
 
-    const activeMic = mic;
-    mic = null;
+    const activeSession = captureSession;
+    captureSession = null;
     currentStage = "stopping";
 
     try {
-      await activeMic.stop();
-      await activeMic.close();
+      originalRecording = await activeSession.stop();
       setStatus("Transcript complete.");
       showResults();
     } catch (error) {
-      try { await activeMic.close(); } catch (_) {}
+      try {
+        if (!activeSession.closed) originalRecording = await activeSession.stop();
+      } catch (_) {}
       showError("SOL-004", "SOL could not finish the recording cleanly. The transcript captured so far is still shown.", error);
       setStatus("Recording stopped with an error.");
       finalTranscript = getTranscript();
@@ -468,11 +467,10 @@ footer{margin-top:auto;padding-top:25px;color:#62626c;font-size:10px;text-align:
   });
 
   window.addEventListener("pagehide", () => {
-    if (mic) {
-      const activeMic = mic;
-      mic = null;
-      try { activeMic.stop(); } catch (_) {}
-      try { activeMic.close(); } catch (_) {}
+    if (captureSession) {
+      const activeSession = captureSession;
+      captureSession = null;
+      try { activeSession.stop(); } catch (_) {}
     }
   });
 })();
