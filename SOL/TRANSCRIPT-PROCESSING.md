@@ -18,7 +18,7 @@ This design allows a transcript to display formatting while still marking the ti
 
 ## Moonshine input
 
-The app uses `MicTranscriber` from the locally bundled Moonshine v0.1.6 WASM package.
+The app uses `Transcriber` and `Stream` from the locally bundled Moonshine v0.1.6 WASM package through `SharedCaptureSession`.
 
 Before loading the model, SOL requests:
 
@@ -112,7 +112,7 @@ The latest SOL test suite (run #42) contains 50 tests, including:
 - AudioWorklet graph setup and ScriptProcessor fallback.
 - Stop/flush behavior and resource cleanup.
 
-Automated test coverage is not a substitute for an iPhone recording test. The current token-reconciliation implementation and the new shared-capture prototype both still need real-device validation.
+Automated test coverage is not a substitute for an iPhone recording test. The owner has validated the shared-capture test harness on iPhone, including a Jeff underline command and playable WAV export. The integrated main-page capture flow still needs a separate real-device test, and complete word-timing coverage has not yet been confirmed from the reported diagnostics.
 
 ## Explicit non-goals for this stage
 
