@@ -29,7 +29,7 @@ body{touch-action:none}
 </head>
 <body>
 <canvas id="world" aria-label="DOTEE dot grid movement prototype"></canvas>
-<div class="hud"><div class="brand">DOTEE</div><div class="version">MOVEMENT 0.1</div></div>
+<div class="hud"><div class="brand">DOTEE</div><div class="version">MOVEMENT 0.2</div></div>
 <div class="hint" id="hint">Drag to move · Release to settle</div>
 <div class="panel">
   <div class="wheel-wrap">
@@ -50,10 +50,10 @@ body{touch-action:none}
   const initialsInput=document.getElementById("initials");
   const hint=document.getElementById("hint");
   const spacing=48;
-  const dotRadius=2.7;
+  const dotRadius=5.4;
   const selectedRadius=dotRadius*2;
   let width=0,height=0,dpr=1;
-  let cameraX=0,cameraY=0;
+  let cameraX=0,cameraY=0;\n  let targetCameraX=0,targetCameraY=0,dragFrame=0;
   let committedX=0,committedY=0;
   let previewX=0,previewY=0;
   let dragging=false,pointerId=null;
@@ -121,12 +121,12 @@ body{touch-action:none}
     const fromX=cameraX,fromY=cameraY,toX=committedX,toY=committedY;
     const distance=Math.hypot(toX-fromX,toY-fromY);
     if(distance<.05){cameraX=toX;cameraY=toY;draw();return;}
-    const duration=Math.min(260,Math.max(110,distance*.8));
+    const duration=Math.min(620,Math.max(360,360+distance*.35));
     const start=performance.now();
     animating=true;
     function step(now){
       const t=Math.min(1,(now-start)/duration);
-      const eased=1-Math.pow(1-t,3);
+      const eased=t<.5?16*Math.pow(t,5):1-Math.pow(-2*t+2,5)/2;
       cameraX=fromX+(toX-fromX)*eased;
       cameraY=fromY+(toY-fromY)*eased;
       draw();
