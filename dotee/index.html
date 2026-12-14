@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>DOTEE · Movement</title>
+<style>
+:root{color-scheme:light;--ink:#24272a;--muted:#858b90;--panel:rgba(255,255,255,.94);--line:#e8eaec}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);overscroll-behavior:none}
+body{touch-action:none}
+#world{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;z-index:2;left: max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px;pointer-events:none}
+.brand{font-size:13px;font-weight:800;letter-spacing:.16em;color:#52585d}
+.version{font-size:10px;letter-spacing:.08em;color:#a1a6aa;border-left:1px solid #dfe2e4;padding-left:10px}
+.panel{position:fixed;z-index:3;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:13px;padding:11px 13px;border:1px solid rgba(25,30,35,.08);border-radius:18px;background:var(--panel);box-shadow:0 5px 24px rgba(25,30,35,.08);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);touch-action:pan-y}
+.wheel-wrap{display:grid;justify-items:center;gap:4px}
+.wheel-label,.field-label{font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#858b90}
+.wheel{width:68px;height:68px;border-radius:50%;position:relative;background:conic-gradient(#ff5252,#ffca52,#b9ed60,#50df9a,#4ed9df,#5797ef,#a66af0,#e66acb,#ff5252);touch-action:pan-y;cursor:crosshair}
+.wheel:before{content:"";position:absolute;inset:13px;border-radius:50%;background:white;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.wheel:after{content:"";position:absolute;width:10px;height:10px;border-radius:50%;background:var(--swatch,#e7a7bc);border:2px solid white;box-shadow:0 0 0 1px rgba(0,0,0,.15);left:50%;top:50%;transform:translate(-50%,-50%) rotate(var(--angle,0deg)) translateY(-24px)}
+.identity{display:flex;flex-direction:column;gap:6px;min-width:92px}
+.identity input{width:92px;height:35px;border:1px solid #e3e6e8;border-radius:10px;background:#fff;padding:0 10px;font:600 13px ui-sans-serif,-apple-system,sans-serif;letter-spacing:.08em;text-transform:uppercase;outline:none;color:#303438}
+.identity input:focus{border-color:#aeb5ba}
+.hint{position:fixed;z-index:2;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);padding:7px 11px;border-radius:999px;background:rgba(255,255,255,.84);border:1px solid rgba(25,30,35,.06);font-size:10px;letter-spacing:.025em;color:#92989c;white-space:nowrap;pointer-events:none}
+@media(max-width:430px){.panel{gap:10px;padding:9px 11px}.wheel{width:62px;height:62px}.wheel:before{inset:12px}.wheel:after{transform:translate(-50%,-50%) rotate(var(--angle,0deg)) translateY(-22px)}.identity{min-width:84px}.identity input{width:84px}}
+</style>
+</head>
+<body>
+<canvas id="world" aria-label="DOTEE dot grid movement prototype"></canvas>
+<div class="hud"><div class="brand">DOTEE</div><div class="version">MOVEMENT 0.1</div></div>
+<div class="hint" id="hint">Drag to move · Release to settle</div>
+<div class="panel">
+  <div class="wheel-wrap">
+    <div class="wheel-label">Color</div>
+    <div class="wheel" id="wheel" role="slider" aria-label="Choose your pastel dot color" aria-valuemin="0" aria-valuemax="359" tabindex="0"></div>
+  </div>
+  <label class="identity">
+    <span class="field-label">Initials · 3 max</span>
+    <input id="initials" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="YOU" aria-label="Up to three initials">
+  </label>
+</div>
+<script>
+(function(){
+  "use strict";
+  const canvas=document.getElementById("world");
+  const ctx=canvas.getContext("2d",{alpha:false});
+  const wheel=document.getElementById("wheel");
+  const initialsInput=document.getElementById("initials");
+  const hint=document.getElementById("hint");
+  const spacing=48;
+  const dotRadius=2.7;
+  const selectedRadius=dotRadius*2;
+  let width=0,height=0,dpr=1;
+  let cameraX=0,cameraY=0;
+  let committedX=0,committedY=0;
+  let previewX=0,previewY=0;
+  let dragging=false,pointerId=null;
+  let startPointerX=0,startPointerY=0,startCameraX=0,startCameraY=0;
+  let animating=false,animationFrame=0;
+  let hue=335;
+  let color=pastel(hue);
+  let initials="";
+  let lastPreviewKey="0,0";
+
+  function pastel(h){return "hsl("+h+" 62% 79%)";}
+  function resize(){
+    const rect=canvas.getBoundingClientRect();
+    dpr=Math.min(window.devicePixelRatio||1,2);
+    width=rect.width;height=rect.height;
+    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    draw();
+  }
+  function nearest(v){return Math.round(v/spacing);}
+  function pointKey(x,y){return x+","+y;}
+  function updatePreview(){
+    const nx=nearest(cameraX),ny=nearest(cameraY);
+    previewX=nx*spacing;previewY=ny*spacing;
+    const key=pointKey(nx,ny);
+    if(key!==lastPreviewKey){
+      lastPreviewKey=key;
+    }
+  }
+  function circle(x,y,r,fill){
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();
+  }
+  function draw(){
+    if(!width||!height)return;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.fillStyle="#ffffff";ctx.fillRect(0,0,width,height);
+    const left=cameraX-width/2,top=cameraY-height/2;
+    const minX=Math.floor(left/spacing)-1,maxX=Math.ceil((left+width)/spacing)+1;
+    const minY=Math.floor(top/spacing)-1,maxY=Math.ceil((top+height)/spacing)+1;
+    const selectedX=dragging?previewX:committedX;
+    const selectedY=dragging?previewY:committedY;
+    for(let gy=minY;gy<=maxY;gy++){
+      for(let gx=minX;gx<=maxX;gx++){
+        const wx=gx*spacing,wy=gy*spacing;
+        const sx=wx-cameraX+width/2,sy=wy-cameraY+height/2;
+        const isSelected=wx===selectedX&&wy===selectedY;
+        if(isSelected){
+          circle(sx,sy,selectedRadius,dragging?"#c5c9cc":color);
+          if(!dragging&&initials){
+            ctx.fillStyle="#52585d";
+            ctx.font="600 7px ui-sans-serif,-apple-system,BlinkMacSystemFont,sans-serif";
+            ctx.textAlign="center";ctx.textBaseline="middle";
+            ctx.fillText(initials,sx,sy+.35,selectedRadius*1.75);
+          }
+        }else{
+          circle(sx,sy,dotRadius,"#dfe2e4");
+        }
+      }
+    }
+  }
+  function stopAnimation(){if(animationFrame)cancelAnimationFrame(animationFrame);animationFrame=0;animating=false;}
+  function snapToPreview(){
+    stopAnimation();
+    committedX=previewX;committedY=previewY;
+    const fromX=cameraX,fromY=cameraY,toX=committedX,toY=committedY;
+    const distance=Math.hypot(toX-fromX,toY-fromY);
+    if(distance<.05){cameraX=toX;cameraY=toY;draw();return;}
+    const duration=Math.min(260,Math.max(110,distance*.8));
+    const start=performance.now();
+    animating=true;
+    function step(now){
+      const t=Math.min(1,(now-start)/duration);
+      const eased=1-Math.pow(1-t,3);
+      cameraX=fromX+(toX-fromX)*eased;
+      cameraY=fromY+(toY-fromY)*eased;
+      draw();
+      if(t<1){animationFrame=requestAnimationFrame(step);}
+      else{cameraX=toX;cameraY=toY;animating=false;animationFrame=0;draw();}
+    }
+    animationFrame=requestAnimationFrame(step);
+  }
+  canvas.addEventListener("pointerdown",function(e){
+    if(e.pointerType==="mouse"&&e.button!==0)return;
+    stopAnimation();
+    dragging=true;pointerId=e.pointerId;
+    startPointerX=e.clientX;startPointerY=e.clientY;
+    startCameraX=cameraX;startCameraY=cameraY;
+    canvas.setPointerCapture(pointerId);
+    updatePreview();draw();
+    hint.textContent="Release to choose this dot";
+  });
+  canvas.addEventListener("pointermove",function(e){
+    if(!dragging||e.pointerId!==pointerId)return;
+    cameraX=startCameraX-(e.clientX-startPointerX);
+    cameraY=startCameraY-(e.clientY-startPointerY);
+    updatePreview();draw();
+  });
+  function finishDrag(e){
+    if(!dragging|| (e&&e.pointerId!==pointerId))return;
+    dragging=false;pointerId=null;
+    updatePreview();snapToPreview();
+    hint.textContent="Drag to move · Release to settle";
+  }
+  canvas.addEventListener("pointerup",finishDrag);
+  canvas.addEventListener("pointercancel",finishDrag);
+  canvas.addEventListener("lostpointercapture",function(){if(dragging)finishDrag();});
+  function setHue(next){
+    hue=((next%360)+360)%360;
+    color=pastel(hue);
+    wheel.style.setProperty("--swatch",color);
+    wheel.style.setProperty("--angle",(hue+90)+"deg");
+    wheel.setAttribute("aria-valuenow",String(Math.round(hue)));
+    draw();
+  }
+  function hueFromPointer(e){
+    const r=wheel.getBoundingClientRect();
+    const dx=e.clientX-(r.left+r.width/2);
+    const dy=e.clientY-(r.top+r.height/2);
+    if(Math.hypot(dx,dy)<r.width*.22)return;
+    setHue((Math.atan2(dy,dx)*180/Math.PI+90+360)%360);
+  }
+  let choosingHue=false;
+  wheel.addEventListener("pointerdown",function(e){choosingHue=true;wheel.setPointerCapture(e.pointerId);hueFromPointer(e);});
+  wheel.addEventListener("pointermove",function(e){if(choosingHue)hueFromPointer(e);});
+  wheel.addEventListener("pointerup",function(){choosingHue=false;});
+  wheel.addEventListener("pointercancel",function(){choosingHue=false;});
+  wheel.addEventListener("keydown",function(e){
+    if(e.key==="ArrowRight"||e.key==="ArrowUp"){setHue(hue+5);e.preventDefault();}
+    if(e.key==="ArrowLeft"||e.key==="ArrowDown"){setHue(hue-5);e.preventDefault();}
+  });
+  initialsInput.addEventListener("input",function(){
+    initials=initialsInput.value.replace(/[^a-z0-9]/gi,"").slice(0,3).toUpperCase();
+    if(initialsInput.value!==initials)initialsInput.value=initials;
+    draw();
+  });
+  window.addEventListener("resize",resize);
+  setHue(hue);
+  resize();
+})();
+</script>
+</body>
+</html>
