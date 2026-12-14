@@ -1,4 +1,4 @@
-# DOTEE Movement 0.1
+# DOTEE Movement 0.2
 
 A first visual prototype of DOTEE's grid movement mechanic.
 
@@ -10,8 +10,8 @@ A first visual prototype of DOTEE's grid movement mechanic.
 - Optional identifier of up to three alphanumeric characters.
 - Pointer/touch dragging across the grid.
 - The grid dot nearest the screen center becomes the preview selection.
-- Preview dot grows to twice size but remains gray.
-- Releasing commits the preview position, colors the dot, and smoothly recenters the camera.
+- Preview dot grows to twice the ordinary dot size but remains gray.
+- Releasing commits the preview position, colors the dot, and recenters the camera with a longer eased animation.
 - Responsive canvas rendering for mobile screens.
 
 ## Intentionally not included
@@ -25,4 +25,4 @@ A first visual prototype of DOTEE's grid movement mechanic.
 This is the first implementation pass. It has been committed to the repository, but still needs testing in a real browser, especially touch dragging and hue-wheel interaction on iPhone.
 
 ## Open implementation note
-Grid spacing is currently 48 CSS pixels and ordinary dot radius is 2.7 CSS pixels. These are prototype values, not final design decisions.
+Grid spacing is currently 48 CSS pixels and ordinary dot radius is 5.4 CSS pixels (up from 2.7). Drag-follow uses a light smoothing step, and release recentering uses a longer ease-in/ease-out animation. These remain prototype values.
