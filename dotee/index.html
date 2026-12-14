@@ -141,18 +141,31 @@ body{touch-action:none}
     dragging=true;pointerId=e.pointerId;
     startPointerX=e.clientX;startPointerY=e.clientY;
     startCameraX=cameraX;startCameraY=cameraY;
+    targetCameraX=cameraX;targetCameraY=cameraY;
     canvas.setPointerCapture(pointerId);
     updatePreview();draw();
     hint.textContent="Release to choose this dot";
   });
   canvas.addEventListener("pointermove",function(e){
     if(!dragging||e.pointerId!==pointerId)return;
-    cameraX=startCameraX-(e.clientX-startPointerX);
-    cameraY=startCameraY-(e.clientY-startPointerY);
-    updatePreview();draw();
+    targetCameraX=startCameraX-(e.clientX-startPointerX);
+    targetCameraY=startCameraY-(e.clientY-startPointerY);
+    if(!dragFrame){
+      function easeDrag(){
+        const dx=targetCameraX-cameraX,dy=targetCameraY-cameraY;
+        cameraX+=dx*.28;cameraY+=dy*.28;
+        if(Math.abs(dx)<.12&&Math.abs(dy)<.12){
+          cameraX=targetCameraX;cameraY=targetCameraY;dragFrame=0;
+        }else{dragFrame=requestAnimationFrame(easeDrag);}
+        updatePreview();draw();
+      }
+      dragFrame=requestAnimationFrame(easeDrag);
+    }
   });
   function finishDrag(e){
     if(!dragging|| (e&&e.pointerId!==pointerId))return;
+    if(dragFrame){cancelAnimationFrame(dragFrame);dragFrame=0;}
+    cameraX=targetCameraX;cameraY=targetCameraY;
     dragging=false;pointerId=null;
     updatePreview();snapToPreview();
     hint.textContent="Drag to move · Release to settle";
