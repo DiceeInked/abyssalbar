@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>DOTEE · Movement</title>
+<title>DOTEE · Sun</title>
 <style>
 :root{color-scheme:light;--ink:#24272a;--muted:#858b90;--panel:rgba(255,255,255,.94);--line:#e8eaec;--dot-color:#e7a7bc}
 *{box-sizing:border-box}
@@ -30,7 +30,7 @@ body{touch-action:none}
 </head>
 <body>
 <canvas id="world" aria-label="DOTEE dot grid movement prototype"></canvas>
-<div class="hud"><div class="brand">DOTEE</div><div class="version">MOVEMENT 0.5</div></div>
+<div class="hud"><div class="brand">DOTEE</div><div class="version">SUN 0.1</div></div>
 <div class="hint" id="hint">Drag to move · Release to settle</div>
 <div class="panel">
   <div class="preview-wrap">
@@ -58,15 +58,20 @@ body{touch-action:none}
   const dotRadius=5.4;
   const selectedRadius=dotRadius*4;
   let width=0,height=0,dpr=1;
-  let cameraX=0,cameraY=0;
-  let targetCameraX=0,targetCameraY=0,dragFrame=0;
-  let committedX=0,committedY=0;
-  let previewX=0,previewY=0;
+  let spawnGridX=0,spawnGridY=0;
+  do{
+    spawnGridX=Math.floor(Math.random()*17)-8;
+    spawnGridY=Math.floor(Math.random()*17)-8;
+  }while(Math.hypot(spawnGridX,spawnGridY)<6);
+  let cameraX=spawnGridX*spacing,cameraY=spawnGridY*spacing;
+  let targetCameraX=cameraX,targetCameraY=cameraY,dragFrame=0;
+  let committedX=cameraX,committedY=cameraY;
+  let previewX=committedX,previewY=committedY;
   let dragging=false,pointerId=null;
   let startPointerX=0,startPointerY=0,startCameraX=0,startCameraY=0;
   let animationFrame=0,colorFrame=0,scaleFrame=0,dragFade=0;
   const scaleTransitions=new Map();
-  let selectedKey="0,0";
+  let selectedKey=spawnGridX+","+spawnGridY;
   let color=colorPicker.value;
   let initials="";
   function resize(){
@@ -149,6 +154,7 @@ body{touch-action:none}
       for(let gx=minX;gx<=maxX;gx++){
         const wx=gx*spacing,wy=gy*spacing;
         const sx=wx-cameraX+width/2,sy=wy-cameraY+height/2;
+        if(gx===0&&gy===0)continue;
         const key=gx+","+gy;
         const isSelected=wx===selectedX&&wy===selectedY;
         const scale=scaleAt(key,performance.now());
@@ -164,6 +170,10 @@ body{touch-action:none}
           circle(sx,sy,dotRadius*scale,"#dfe2e4");
         }
       }
+    }
+    const sunX=width/2-cameraX,sunY=height/2-cameraY;
+    if(sunX>=-16&&sunX<=width+16&&sunY>=-16&&sunY<=height+16){
+      circle(sunX,sunY,15,"#ffd54a");
     }
   }
   function stopAnimation(){if(animationFrame)cancelAnimationFrame(animationFrame);animationFrame=0;}
