@@ -64,7 +64,7 @@ body{touch-action:none}
   let previewX=0,previewY=0;
   let dragging=false,pointerId=null;
   let startPointerX=0,startPointerY=0,startCameraX=0,startCameraY=0;
-  let animating=false,animationFrame=0;
+  let animationFrame=0;
   let color=colorPicker.value;
   let initials="";
   function resize(){
@@ -76,7 +76,6 @@ body{touch-action:none}
     draw();
   }
   function nearest(v){return Math.round(v/spacing);}
-  function pointKey(x,y){return x+","+y;}
   function updatePreview(){
     const nx=nearest(cameraX),ny=nearest(cameraY);
     previewX=nx*spacing;previewY=ny*spacing;
@@ -113,7 +112,7 @@ body{touch-action:none}
       }
     }
   }
-  function stopAnimation(){if(animationFrame)cancelAnimationFrame(animationFrame);animationFrame=0;animating=false;}
+  function stopAnimation(){if(animationFrame)cancelAnimationFrame(animationFrame);animationFrame=0;}
   function snapToPreview(){
     stopAnimation();
     committedX=previewX;committedY=previewY;
@@ -122,7 +121,6 @@ body{touch-action:none}
     if(distance<.05){cameraX=toX;cameraY=toY;draw();return;}
     const duration=Math.min(620,Math.max(360,360+distance*.35));
     const start=performance.now();
-    animating=true;
     function step(now){
       const t=Math.min(1,(now-start)/duration);
       const eased=t<.5?16*Math.pow(t,5):1-Math.pow(-2*t+2,5)/2;
@@ -130,7 +128,7 @@ body{touch-action:none}
       cameraY=fromY+(toY-fromY)*eased;
       draw();
       if(t<1){animationFrame=requestAnimationFrame(step);}
-      else{cameraX=toX;cameraY=toY;animating=false;animationFrame=0;draw();}
+      else{cameraX=toX;cameraY=toY;animationFrame=0;draw();}
     }
     animationFrame=requestAnimationFrame(step);
   }
@@ -182,11 +180,11 @@ body{touch-action:none}
   initialsInput.addEventListener("input",function(){
     initials=initialsInput.value.replace(/[^a-z0-9]/gi,"").slice(0,3).toUpperCase();
     if(initialsInput.value!==initials)initialsInput.value=initials;
-    dotPreview.textContent=initials||"YOU";
+    dotPreview.textContent=initials;
     draw();
   });
   window.addEventListener("resize",resize);
-  dotPreview.textContent="YOU";
+  dotPreview.textContent="";
   document.documentElement.style.setProperty("--dot-color",color);
   resize();
 })();
