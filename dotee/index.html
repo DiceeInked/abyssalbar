@@ -64,7 +64,8 @@ body{touch-action:none}
   let previewX=0,previewY=0;
   let dragging=false,pointerId=null;
   let startPointerX=0,startPointerY=0,startCameraX=0,startCameraY=0;
-  let animationFrame=0,colorFrame=0,scaleFrame=0,dragFade=0;\n  const scaleTransitions=new Map();\n  let selectedKey="0,0";
+  let animationFrame=0,colorFrame=0,scaleFrame=0,dragFade=0;
+  const scaleTransitions=new Map();\n  let selectedKey="0,0";
   let color=colorPicker.value;
   let initials="";
   function resize(){
