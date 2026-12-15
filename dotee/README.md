@@ -1,17 +1,16 @@
-# DOTEE Movement 0.2
+# DOTEE Movement 0.4
 
-A first visual prototype of DOTEE's grid movement mechanic.
+A visual prototype of DOTEE's dot-grid movement and local identity controls.
 
 ## Included
-- White background and evenly spaced light-gray dot grid.
-- Local committed position, initially centered.
-- Local dot is twice the ordinary dot size.
-- Pastel color selection using a hue wheel.
-- Optional identifier of up to three alphanumeric characters.
-- Pointer/touch dragging across the grid.
-- The grid dot nearest the screen center becomes the preview selection.
-- Preview dot grows to twice the ordinary dot size but remains gray.
-- Releasing commits the preview position, colors the dot, and recenters the camera with a longer eased animation.
+- White background with an evenly spaced, light-gray dot grid.
+- Local dot starts centered and is four times the radius of ordinary grid dots.
+- A bottom identity panel with a live dot preview and up to three alphanumeric initials.
+- Tapping the dot preview opens the device's native color picker.
+- Initials appear in bold white text, centered with a small inset from the dot's edge.
+- Dragging pans the grid while the nearest grid point becomes the temporary selection.
+- The selected dot smoothly fades from the user's chosen color toward gray while dragging, then fades back to its chosen color on release.
+- Camera movement is smoothed during dragging and eased when settling on the selected point.
 - Responsive canvas rendering for mobile screens.
 
 ## Intentionally not included
@@ -21,8 +20,13 @@ A first visual prototype of DOTEE's grid movement mechanic.
 - Accounts or cloud persistence.
 - Normal-world proximity audio.
 
-## Test notes
-This is the first implementation pass. It has been committed to the repository, but still needs testing in a real browser, especially touch dragging and hue-wheel interaction on iPhone.
+## Implementation notes
+- Grid spacing: 48 CSS pixels.
+- Ordinary dot radius: 5.4 CSS pixels.
+- Selected dot radius: four times the ordinary dot radius.
+- Canvas rendering is device-pixel-ratio aware and capped at 2× for performance.
+- Color transition duration: 190 ms.
+- Camera drag-follow uses interpolation; release recentering uses an eased animation.
 
-## Open implementation note
-Grid spacing is currently 48 CSS pixels and ordinary dot radius is 5.4 CSS pixels (up from 2.7). Drag-follow uses a light smoothing step, and release recentering uses a longer ease-in/ease-out animation. These remain prototype values.
+## Testing status
+The JavaScript can be syntax-checked independently, but this does not prove browser rendering or iPhone Safari behavior. Test the deployed page on an iPhone, especially dragging, release settling, and opening the native color picker.
