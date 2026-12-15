@@ -30,7 +30,7 @@ body{touch-action:none}
 </head>
 <body>
 <canvas id="world" aria-label="DOTEE dot grid movement prototype"></canvas>
-<div class="hud"><div class="brand">DOTEE</div><div class="version">MOVEMENT 0.5</div></div>
+<div class="hud"><div class="brand">DOTEE</div><div class="version">MOVEMENT 0.6</div></div>
 <div class="hint" id="hint">Drag to move · Release to settle</div>
 <div class="panel">
   <div class="preview-wrap">
@@ -57,12 +57,13 @@ body{touch-action:none}
   const spacing=48;
   const dotRadius=5.4;
   const selectedRadius=dotRadius*4;
+  const dragStartThreshold=14;
   let width=0,height=0,dpr=1;
   let cameraX=0,cameraY=0;
   let targetCameraX=0,targetCameraY=0,dragFrame=0;
   let committedX=0,committedY=0;
   let previewX=0,previewY=0;
-  let dragging=false,pointerId=null;
+  let dragging=false,pointerActive=false,pointerId=null;
   let startPointerX=0,startPointerY=0,startCameraX=0,startCameraY=0;
   let animationFrame=0,colorFrame=0,scaleFrame=0,dragFade=0;
   const scaleTransitions=new Map();
@@ -189,18 +190,30 @@ body{touch-action:none}
   canvas.addEventListener("pointerdown",function(e){
     if(e.pointerType==="mouse"&&e.button!==0)return;
     stopAnimation();
-    dragging=true;pointerId=e.pointerId;
+    pointerActive=true;dragging=false;pointerId=e.pointerId;
     startPointerX=e.clientX;startPointerY=e.clientY;
     startCameraX=cameraX;startCameraY=cameraY;
     targetCameraX=cameraX;targetCameraY=cameraY;
     canvas.setPointerCapture(pointerId);
-    updatePreview();animateDragFade(1);draw();
-    hint.textContent="Release to choose this dot";
+    hint.textContent="Drag to move · Release to settle";
   });
   canvas.addEventListener("pointermove",function(e){
-    if(!dragging||e.pointerId!==pointerId)return;
-    targetCameraX=startCameraX-(e.clientX-startPointerX);
-    targetCameraY=startCameraY-(e.clientY-startPointerY);
+    if(!pointerActive||e.pointerId!==pointerId)return;
+    const rawX=e.clientX-startPointerX,rawY=e.clientY-startPointerY;
+    if(!dragging){
+      const distance=Math.hypot(rawX,rawY);
+      if(distance<dragStartThreshold)return;
+      const beyond=distance-dragStartThreshold;
+      const ratio=beyond/distance;
+      dragging=true;
+      updatePreview();animateDragFade(1);
+      targetCameraX=startCameraX-rawX*ratio;
+      targetCameraY=startCameraY-rawY*ratio;
+      hint.textContent="Release to choose this dot";
+    }else{
+      targetCameraX=startCameraX-rawX;
+      targetCameraY=startCameraY-rawY;
+    }
     if(!dragFrame){
       function easeDrag(){
         const dx=targetCameraX-cameraX,dy=targetCameraY-cameraY;
@@ -214,7 +227,9 @@ body{touch-action:none}
     }
   });
   function finishDrag(e){
-    if(!dragging|| (e&&e.pointerId!==pointerId))return;
+    if(!pointerActive|| (e&&e.pointerId!==pointerId))return;
+    pointerActive=false;
+    if(!dragging){pointerId=null;return;}
     if(dragFrame){cancelAnimationFrame(dragFrame);dragFrame=0;}
     cameraX=targetCameraX;cameraY=targetCameraY;
     dragging=false;pointerId=null;
@@ -223,7 +238,7 @@ body{touch-action:none}
   }
   canvas.addEventListener("pointerup",finishDrag);
   canvas.addEventListener("pointercancel",finishDrag);
-  canvas.addEventListener("lostpointercapture",function(){if(dragging)finishDrag();});
+  canvas.addEventListener("lostpointercapture",function(){if(pointerActive)finishDrag();});
   function setColor(next){
     if(!/^#[0-9a-f]{6}$/i.test(next))return;
     color=next;
