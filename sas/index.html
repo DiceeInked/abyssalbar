@@ -96,7 +96,9 @@ function plane(w,h,z,canvas,pos,back){
 function upload(m){gl.bindTexture(gl.TEXTURE_2D,m.t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.canvas)}
 function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
 
-/* ============================================================\n   03. DEVICE BODY AND PHYSICAL CONTROLS\n============================================================ */
+/* ============================================================
+   03. DEVICE BODY AND PHYSICAL CONTROLS
+============================================================ */
 const SHELL=0xd9d5cc,ORANGE=0xf0682c,BLACK=0x2a2a2e,TRIM=0x8d897f,O=[0,0,0];
 const HX=.965,Y0=.64,Y1=1.56,FLOOR=.17,CY=(Y0+Y1)/2;   // the bay opening
 slab(2.44,3.64,.54,-.395,.395,.12,SHELL,O,[-HX,HX,Y0,Y1]);
@@ -526,7 +528,9 @@ async function toggleCamera() {
   await startCamera();
 }
 
-/* ============================================================\n   06. POINTER AND KEYBOARD CONTROLS\n============================================================ */
+/* ============================================================
+   06. POINTER AND KEYBOARD CONTROLS
+============================================================ */
 const buttons=[...caps.map(p=>({p,axis:2,base:0,depth:.075,z:.45})),{p:topPos,axis:1,base:1.86,depth:.11,z:0,rx:60,ry:36},{p:redPos,axis:2,base:0,depth:.04,z:.29,bay:true}]
   .map(b=>({...b,v:0,held:false,until:0}));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
@@ -580,7 +584,10 @@ cv.onkeydown=e=>{
   if(e.key==='ArrowLeft')vy=-.08;if(e.key==='ArrowRight')vy=.08;
   if(e.key==='ArrowUp')vp=-.05;if(e.key==='ArrowDown')vp=.05;
 };
-/* ============================================================\n   07. VIEWPORT SIZING AND RENDER LOOP\n============================================================ */\nfunction size(){
+/* ============================================================
+   07. VIEWPORT SIZING AND RENDER LOOP
+============================================================ */
+function size(){
   const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;
   cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px';gl.viewport(0,0,cv.width,cv.height);
   aspect=innerWidth/innerHeight;z0=Math.max(8.5,5.6/aspect);
