@@ -191,6 +191,31 @@ function drawCRT(t){
   sg.save();sg.clearRect(0,0,W,H);sg.beginPath();sg.moveTo(R,0);
   sg.arcTo(W,0,W,H,R);sg.arcTo(W,H,0,H,R);sg.arcTo(0,H,0,0,R);sg.arcTo(0,0,W,0,R);sg.clip();
   sg.fillStyle='#010402';sg.fillRect(0,0,W,H);
+  if(cameraError){sg.restore();showScreenError();return}
+  if(cameraOn&&cameraVideo.readyState>=2){
+    const now=performance.now();
+    if(now-lastMotionAt>450)motionEnergy*=.94;
+    const target=motionAvailable?clamp(1-motionEnergy*.8,.18,1):.95;
+    glitchLevel+=(target-glitchLevel)*.018;
+    sg.save();sg.filter='grayscale(1) contrast(1.5) brightness(.72)';
+    sg.drawImage(cameraVideo,0,0,W,H);sg.restore();
+    sg.globalCompositeOperation='multiply';sg.fillStyle='#70ff9a';sg.fillRect(0,0,W,H);
+    sg.globalCompositeOperation='source-over';
+    const strength=glitchLevel;
+    if(strength>.025){
+      const slices=14;
+      for(let i=0;i<slices;i++){
+        const y=Math.random()*H,h=2+Math.random()*10;
+        const shift=(Math.random()-.5)*42*strength;
+        sg.drawImage(sc,0,y,W,h,shift,y,W,h);
+      }
+      sg.globalAlpha=.12*strength;sg.fillStyle='#baffd0';
+      for(let i=0;i<90;i++)sg.fillRect(Math.random()*W,Math.random()*H,2+Math.random()*5,1);
+      sg.globalAlpha=1;
+    }
+    sg.fillStyle='#00000066';for(let y=0;y<H;y+=5)sg.fillRect(0,y,W,2);
+    sg.restore();return;
+  }
   if(t<.55){ // dot, then line, then full picture
     const a=Math.min(1,t/.2),b=Math.max(0,Math.min(1,(t-.22)/.33)),w=8+(W-8)*a,h=4+(H-4)*b*b;
     sg.shadowColor='#5dff9a';sg.shadowBlur=30;sg.globalAlpha=1-b*.6;sg.fillStyle='#d4ffe2';
@@ -212,6 +237,57 @@ function drawCRT(t){
   sg.restore();
 }
 const screen=plane(1.7,.84,.475,sc,O);screen.hidden=true;
+const cameraVideo=document.createElement('video');
+cameraVideo.autoplay=true;cameraVideo.muted=true;cameraVideo.playsInline=true;
+let cameraStream=null,cameraOn=false,cameraBusy=false,cameraError=false;
+let motionAvailable=false,motionEnergy=0,lastMotionAt=0,glitchLevel=1;
+let motionHandler=null;
+function showScreenError(){
+  sg.clearRect(0,0,512,253);sg.fillStyle='#020704';sg.fillRect(0,0,512,253);
+  sg.fillStyle='#8dffb5';sg.textAlign='center';sg.textBaseline='middle';
+  sg.font='700 35px ui-monospace,Menlo,monospace';sg.fillText('ERROR',256,100);
+  sg.font='700 19px ui-monospace,Menlo,monospace';sg.fillText('press reset button',256,151);
+  upload(screen);
+}
+function stopCamera(){
+  if(cameraStream){cameraStream.getTracks().forEach(track=>track.stop());cameraStream=null}
+  cameraVideo.srcObject=null;cameraOn=false;
+}
+async function startCamera(){
+  if(cameraBusy)return;
+  cameraBusy=true;cameraError=false;
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('camera unavailable');
+    if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
+      const permission=await DeviceMotionEvent.requestPermission();
+      if(permission!=='granted')throw new Error('motion permission denied');
+    }
+    if(typeof DeviceMotionEvent!=='undefined'){
+      if(!motionHandler){
+        motionHandler=e=>{
+          const a=e.accelerationIncludingGravity||e.acceleration;
+          if(!a)return;
+          const magnitude=Math.hypot(a.x||0,a.y||0,a.z||0);
+          motionEnergy=Math.min(1,Math.abs(magnitude-9.8)/12);
+          lastMotionAt=performance.now();
+        };
+      }
+      window.addEventListener('devicemotion',motionHandler);
+      motionAvailable=true;
+    }
+    cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    cameraVideo.srcObject=cameraStream;
+    await cameraVideo.play();
+    cameraOn=true;glitchLevel=1;
+  }catch(err){
+    stopCamera();cameraError=true;showScreenError();
+  }finally{cameraBusy=false}
+}
+async function toggleCamera(){
+  if(cameraBusy)return;
+  if(cameraOn){stopCamera();cameraError=false;return}
+  await startCamera();
+}
 
 // ---- controls ----
 const buttons=[...caps.map(p=>({p,axis:2,base:0,depth:.075,z:.45})),{p:topPos,axis:1,base:1.86,depth:.11,z:0,rx:60,ry:36},{p:redPos,axis:2,base:0,depth:.04,z:.29,bay:true}]
@@ -255,9 +331,11 @@ cv.onpointermove=e=>{
 };
 function release(e,cancelled){
   if(e.pointerId!==pid)return;
+  const releasedAction=action;
   if(action==='turn'&&moved<=8){vy=vp=0;if(!cancelled&&onDevice(e.clientX,e.clientY))zoomIn()}
   if(action&&action.p)action.held=false;
   pid=null;action=null;
+  if(!cancelled&&moved<=12&&releasedAction&&releasedAction.p===topPos&&zooming&&z>=.98)toggleCamera();
 }
 cv.onpointerup=e=>release(e,false);cv.onpointercancel=e=>release(e,true);
 cv.onkeydown=e=>{
