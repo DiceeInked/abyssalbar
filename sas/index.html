@@ -185,7 +185,7 @@ function drawScopes(t){
 }
 // CRT screen: its own canvas, self-lit, drawn over the glass
 const sc=document.createElement('canvas');sc.width=512;sc.height=253;
-const sg=sc.getContext('2d'),calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+const sg=sc.getContext('2d'),glitchSource=canvas(512,253),glitchCtx=glitchSource.getContext('2d'),calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 function drawCRT(t){
   const W=512,H=253,R=26;
   sg.save();sg.clearRect(0,0,W,H);sg.beginPath();sg.moveTo(R,0);
@@ -202,12 +202,13 @@ function drawCRT(t){
     sg.globalCompositeOperation='multiply';sg.fillStyle='#70ff9a';sg.fillRect(0,0,W,H);
     sg.globalCompositeOperation='source-over';
     const strength=glitchLevel;
+    glitchCtx.clearRect(0,0,W,H);glitchCtx.drawImage(sc,0,0);
     if(strength>.025){
       const slices=14;
       for(let i=0;i<slices;i++){
         const y=Math.random()*H,h=2+Math.random()*10;
         const shift=(Math.random()-.5)*42*strength;
-        sg.drawImage(sc,0,y,W,h,shift,y,W,h);
+        sg.drawImage(glitchSource,0,y,W,h,shift,y,W,h);
       }
       sg.globalAlpha=.12*strength;sg.fillStyle='#baffd0';
       for(let i=0;i<90;i++)sg.fillRect(Math.random()*W,Math.random()*H,2+Math.random()*5,1);
