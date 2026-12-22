@@ -11,98 +11,275 @@ p{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 24px);
 </style>
 </head>
 <body>
-<p id="hint">Drag to turn it</p>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<p id="hint">Drag to turn it. Tap the screen side.</p>
 <script>
 'use strict';
-if(!window.THREE){document.getElementById('hint').textContent='The 3D library did not load. Check your connection and reload.';throw new Error('three missing')}
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-renderer.domElement.setAttribute('aria-label','Powered-off device. Drag or use arrow keys to turn it.');
-renderer.domElement.tabIndex=0;
-document.body.appendChild(renderer.domElement);
-const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(32,1,.1,50),device=new THREE.Group();
-scene.add(device);
+const cv=document.createElement('canvas');document.body.appendChild(cv);
+cv.tabIndex=0;cv.setAttribute('aria-label','Device. Drag to turn it, tap the screen side to open.');
+const gl=cv.getContext('webgl',{antialias:true,alpha:false});
+if(!gl){document.getElementById('hint').textContent='This browser could not start 3D graphics.';throw new Error('no webgl')}
+function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+const pr=gl.createProgram();
+gl.attachShader(pr,shader(gl.VERTEX_SHADER,`attribute vec3 p;attribute vec2 u;varying vec2 v;uniform vec3 off,cam;uniform vec2 rot;uniform float spin,aspect;
+void main(){v=u;vec3 q=p;float c=cos(spin),s=sin(spin);q.xy=vec2(c*q.x-s*q.y,s*q.x+c*q.y);q+=off;
+c=cos(rot.y);s=sin(rot.y);q.xz=vec2(c*q.x+s*q.z,-s*q.x+c*q.z);c=cos(rot.x);s=sin(rot.x);q.yz=vec2(c*q.y-s*q.z,s*q.y+c*q.z);q-=cam;
+gl_Position=vec4(q.x*3.4874/aspect,q.y*3.4874,-1.004*q.z-.2004,-q.z);}`));
+gl.attachShader(pr,shader(gl.FRAGMENT_SHADER,`precision mediump float;varying vec2 v;uniform vec3 col;uniform sampler2D t;uniform bool tex;
+void main(){vec4 c=tex?texture2D(t,v):vec4(col,1.);if(c.a<.02)discard;gl_FragColor=c;}`));
+gl.linkProgram(pr);gl.useProgram(pr);
+const U=n=>gl.getUniformLocation(pr,n),uOff=U('off'),uCam=U('cam'),uRot=U('rot'),uSpin=U('spin'),uAsp=U('aspect'),uCol=U('col'),uTex=U('tex');
+const aP=gl.getAttribLocation(pr,'p'),aU=gl.getAttribLocation(pr,'u');
+gl.enableVertexAttribArray(aP);gl.enableVertexAttribArray(aU);
+gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
 
-// unlit: [face colour, slightly darker edge colour], so the shape still reads
-const flat=color=>new THREE.MeshBasicMaterial({color});
-const mat=color=>[flat(color),flat(new THREE.Color(color).multiplyScalar(.82))];
-function slab(w,h,depth,radius,bevel,material){
-  const s=new THREE.Shape(),x=w/2,y=h/2,r=radius;
-  s.moveTo(-x+r,-y);s.lineTo(x-r,-y);s.quadraticCurveTo(x,-y,x,-y+r);
-  s.lineTo(x,y-r);s.quadraticCurveTo(x,y,x-r,y);s.lineTo(-x+r,y);
-  s.quadraticCurveTo(-x,y,-x,y-r);s.lineTo(-x,-y+r);s.quadraticCurveTo(-x,-y,-x+r,-y);
-  const geo=new THREE.ExtrudeGeometry(s,{depth,bevelThickness:bevel,bevelSize:bevel,bevelSegments:6,curveSegments:20});
-  geo.center();
-  return new THREE.Mesh(geo,material);
+const list=[],still={a:0};
+const rgb=(h,k=1)=>[(h>>16&255)*k/255,(h>>8&255)*k/255,(h&255)*k/255];
+function mesh(data,color,pos,extra){
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+  const m={b,n:data.length/5,c:color,o:pos,s:still,...extra};list.push(m);return m;
 }
-function add(mesh,x,y,z){mesh.position.set(x,y,z);device.add(mesh);return mesh}
-function puck(radius,height,material,x,y,z){
-  const m=add(new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,height,40),[material[1],material[0],material[0]]),x,y,z);
-  m.rotation.x=Math.PI/2;return m;
+const vert=(a,p,z,u=0,v=0)=>a.push(p[0],p[1],z,u,v);
+const fan=(a,pts,z)=>{for(let i=1;i<pts.length-1;i++)for(const p of [pts[0],pts[i],pts[i+1]])vert(a,p,z)};
+const band=(a,r1,z1,r2,z2)=>{for(let i=0;i<r1.length;i++){const j=(i+1)%r1.length;
+  vert(a,r1[i],z1);vert(a,r1[j],z1);vert(a,r2[j],z2);vert(a,r1[i],z1);vert(a,r2[j],z2);vert(a,r2[i],z2)}};
+function outline(w,h,r){
+  const out=[];
+  [[1,1],[-1,1],[-1,-1],[1,-1]].forEach(([sx,sy],q)=>{for(let i=0;i<=12;i++){const t=(q+i/12)*Math.PI/2;
+    out.push([sx*(w/2-r)+Math.cos(t)*r,sy*(h/2-r)+Math.sin(t)*r])}});
+  return out;
 }
+function clip(poly,axis,val,less){
+  const out=[],inside=p=>less?p[axis]<=val:p[axis]>=val;
+  poly.forEach((p,i)=>{const q=poly[(i+1)%poly.length];if(inside(p))out.push(p);
+    if(inside(p)!==inside(q)){const k=(val-p[axis])/(q[axis]-p[axis]);out.push([p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k])}});
+  return out;
+}
+// rounded slab: total size w,h, corner r, from zb to zf, edge bevel e, optional front opening
+function slab(w,h,r,zb,zf,e,color,pos,hole){
+  const ring=i=>outline(w-2*i,h-2*i,Math.max(r-i,0)),face=[],side=[];
+  const profile=[];
+  for(let k=0;k<=8;k++){const t=k/8*Math.PI/2;profile.push([e*(1-Math.sin(t)),zf-e*(1-Math.cos(t))])}
+  for(let k=8;k>=0;k--){const t=k/8*Math.PI/2;profile.push([e*(1-Math.sin(t)),zb+e*(1-Math.cos(t))])}
+  for(let k=0;k<profile.length-1;k++)band(side,ring(profile[k][0]),profile[k][1],ring(profile[k+1][0]),profile[k+1][1]);
+  const cap=ring(e);fan(face,cap,zb);
+  if(hole){
+    const [x0,x1,y0,y1]=hole,mid=clip(clip(cap,1,y0),1,y1,true);
+    for(const part of [clip(cap,1,y0,true),clip(cap,1,y1),clip(mid,0,x0,true),clip(mid,0,x1)])fan(face,part,zf);
+  }else fan(face,cap,zf);
+  mesh(face,rgb(color),pos);mesh(side,rgb(color,.82),pos);
+}
+function disc(r,zb,zf,color,pos){
+  const ring=[...Array(48)].map((_,i)=>[Math.cos(i/48*6.2832)*r,Math.sin(i/48*6.2832)*r]),face=[],side=[];
+  fan(face,ring,zf);fan(face,ring,zb);band(side,ring,zb,ring,zf);
+  mesh(face,rgb(color),pos);mesh(side,rgb(color,.78),pos);
+}
+function plane(w,h,z,canvas,pos,back){
+  const a=[],x=w/2,y=h/2,c=[[-x,-y,0,0],[x,-y,1,0],[x,y,1,1],[-x,y,0,1]];
+  for(const i of [0,1,2,0,2,3]){const [px,py,u,v]=c[i];vert(a,[back?-px:px,py],z,u,v)}
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+  for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  const m=mesh(a,[0,0,0],pos,{t,canvas});upload(m);return m;
+}
+function upload(m){gl.bindTexture(gl.TEXTURE_2D,m.t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.canvas)}
+function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
 
-// body and a dark seam around its middle
-add(slab(2.2,3.4,.55,.42,.12,mat(0xd9d5cc)),0,0,0);
-add(slab(2.2,3.4,.03,.42,.125,mat(0x2a2a2e)),0,0,0);
-// front: flat screen, powered off
-add(slab(1.86,2.22,.04,.24,.025,mat(0x8d897f)),0,.42,.4);
-add(slab(1.72,2.08,.04,.18,.012,mat(0x07080a)),0,.42,.44);
-// front buttons
-puck(.3,.1,mat(0x8d897f),-.58,-1.2,.41);
-puck(.24,.2,mat(0xf0682c),-.58,-1.2,.45);
-puck(.22,.1,mat(0x8d897f),.62,-1.2,.41);
-puck(.17,.18,mat(0x2a2a2e),.62,-1.2,.45);
-// top button
-add(slab(.55,.2,.2,.08,.03,mat(0xf0682c)),.5,1.86,0);
-// ridged side wheel
-const r=document.createElement('canvas');r.width=280;r.height=4;
-const rx=r.getContext('2d');
-for(let i=0;i<14;i++){rx.fillStyle='#3a3a40';rx.fillRect(i*20,0,12,4);rx.fillStyle='#232327';rx.fillRect(i*20+12,0,8,4)}
-const wheel=add(new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.34,56),
-  [new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(r)}),flat(0x55555c),flat(0x55555c)]),1.14,.55,0);
-wheel.rotation.x=Math.PI/2;
-
+// ---- the device ----
+const SHELL=0xd9d5cc,ORANGE=0xf0682c,BLACK=0x2a2a2e,TRIM=0x8d897f,O=[0,0,0];
+const HX=.965,Y0=.64,Y1=1.56,FLOOR=.17,CY=(Y0+Y1)/2;   // the bay opening
+slab(2.44,3.64,.54,-.395,.395,.12,SHELL,O,[-HX,HX,Y0,Y1]);
+{ // straight bay walls and floor
+  const rect=outline(2*HX,Y1-Y0,.16).map(p=>[p[0],p[1]+CY]),walls=[],floor=[],corners=[];
+  [[1,1],[-1,1],[-1,-1],[1,-1]].forEach(([sx,sy],q)=>fan(corners,[[sx*HX,CY+sy*(Y1-Y0)/2],...rect.slice(q*13,q*13+13)],.395));
+  mesh(corners,rgb(SHELL),O);
+  band(walls,rect,.395,rect,FLOOR);fan(floor,rect,FLOOR);
+  var bay=[mesh(walls,rgb(SHELL,.66),O),mesh(floor,rgb(0x35353c),O)];
+}
+slab(1.93,1.05,.16,.355,.445,.025,TRIM,O);
+slab(1.744,.884,.1,.41,.472,.012,0x07080a,O);
+const lidPos=[0,CY,0];
+{ // a single flat face, so no edge shows while it is closed
+  const a=[],x=HX+.004,y=(Y1-Y0)/2+.004;fan(a,outline(2*x,2*y,.164),.396);mesh(a,rgb(SHELL),lidPos);
+}
+const name=canvas(1024,96),nx=name.getContext('2d');
+nx.fillStyle='#2a2a2e';nx.textAlign='center';nx.textBaseline='middle';nx.font='700 68px ui-monospace,Menlo,monospace';nx.fillText('CRAZY CAT CREATIONS',512,48,1000);
+plane(1.76,.165,.398,name,lidPos);
+const caps=[[-.75,ORANGE],[-.25,BLACK],[.25,BLACK],[.75,BLACK]].map(([x,c])=>{
+  disc(.215,.36,.46,TRIM,[x,-1.2,0]);const pos=[x,-1.2,0];disc(.165,.35,.55,c,pos);return pos;
+});
+const topPos=[.5,1.86,0];slab(.61,.26,.11,-.13,.13,.03,ORANGE,topPos);
+const wheelPos=[1.14,.55,0],spin={a:0};
+{
+  const R=.36,pt=i=>[Math.cos(i/56*6.2832)*R,Math.sin(i/56*6.2832)*R],light=[],dark=[],ends=[];
+  for(let i=0;i<56;i++){const a=i%4<2?light:dark,p=pt(i),q=pt(i+1);
+    vert(a,p,-.15);vert(a,q,-.15);vert(a,q,.15);vert(a,p,-.15);vert(a,q,.15);vert(a,p,.15)}
+  const ring=[...Array(56)].map((_,i)=>pt(i));fan(ends,ring,.15);fan(ends,ring,-.15);
+  for(let i=0;i<56;i++){ // teeth and hub, visible from the front
+    const a=i%4<2?light:dark,p=pt(i),q=pt(i+1),m=[p[0]*.76,p[1]*.76],n=[q[0]*.76,q[1]*.76];
+    for(const v of [p,q,n,p,n,m])vert(a,v,.152);
+  }
+  const hub=ring.map(p=>[p[0]*.24,p[1]*.24]),h=[];fan(h,hub,.155);mesh(h,rgb(0x8d897f),wheelPos,{s:spin});
+  for(const [a,c] of [[light,0x4a4a52],[dark,0x232327],[ends,0x55555c]])mesh(a,rgb(c),wheelPos,{s:spin});
+}
 // back label and screws
-const c=document.createElement('canvas');c.width=512;c.height=640;
-const k=c.getContext('2d');
-k.fillStyle='#c9c5bb';k.fillRect(0,0,512,640);
-k.fillStyle='#2a2a2e';k.textAlign='center';
-const line=(t,y,size,weight=500)=>{k.font=`${weight} ${size}px ui-monospace,Menlo,monospace`;k.fillText(t,256,y)};
-line('/\\_/\\',110,54);line('( o.o )',170,54);
-line('CRAZY CAT',270,48,700);line('CREATIONS',325,48,700);
-line('Realm Scanner',420,32);line('Model CCC-0',470,28);line('Serial 000-MEOW',510,28);line('Do not lick.',580,24);
-const label=add(new THREE.Mesh(new THREE.PlaneGeometry(1.6,2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)})),0,0,-.401);
-label.rotation.y=Math.PI;
-for(const x of [-.85,.85])for(const y of [-1.45,1.45])puck(.08,.05,mat(0x77736a),x,y,-.4);
+const lab=canvas(512,640),k=lab.getContext('2d');
+k.fillStyle='#d9d5cc';k.fillRect(0,0,512,640);k.fillStyle='#2a2a2e';k.textAlign='center';
+[['/\\_/\\',110,54],['( o.o )',170,54],['CRAZY CAT',270,48],['CREATIONS',325,48],['Realm Scanner',420,32],['Model CCC-0',470,28],['Serial 000-MEOW',510,28],['Do not lick.',580,24]]
+  .forEach(([t,y,s])=>{k.font=`${s>40?700:500} ${s}px ui-monospace,Menlo,monospace`;k.fillText(t,256,y)});
+plane(1.6,2,-.397,lab,O,true);
+for(const x of [-.85,.85])for(const y of [-1.42,1.42])disc(.075,-.42,-.39,0x77736a,[x,y,0]);
+// behind the lid
+disc(.22,FLOOR,.2,TRIM,[-.55,CY,0]);
+const redPos=[-.55,CY,0];disc(.17,.19,.29,0xd62828,redPos);
+const scopes=[.07,.57].map(x=>{
+  const pos=[x,CY,0];slab(.42,.78,.07,FLOOR,.19,0,0x141418,pos);
+  const c=canvas(128,256);return {q:c.getContext('2d'),m:plane(.35,.7,.193,c,pos)};
+});
+function drawScopes(t){
+  scopes.forEach(({q,m},n)=>{
+    q.fillStyle='#06190d';q.fillRect(0,0,128,256);
+    q.strokeStyle='#6dffa5';q.lineWidth=4;q.lineCap='round';q.shadowColor='#6dffa5';q.shadowBlur=10;q.beginPath();
+    const shake=i=>Math.sin(i*.9+t*11)*1.6+(Math.random()-.5)*2.2;
+    if(n===0){ // noisy signal running top to bottom
+      for(let i=0;i<=120;i++){
+        const x=64+Math.sin(i*.11+t*5)*28*Math.sin(t*.7)+Math.sin(i*.31-t*8.3)*18*Math.cos(t*1.3)+(Math.random()-.5)*12,y=4+i*2.07;
+        i?q.lineTo(x,y):q.moveTo(x,y);
+      }
+    }else{ // a shaky :3
+      const arc=(cx,cy,r,from,to)=>{
+        for(let i=0;i<=24;i++){
+          const a=(from+(to-from)*i/24)*Math.PI/180,x=cx+Math.cos(a)*r+shake(i),y=cy+Math.sin(a)*r+shake(i+7);
+          i?q.lineTo(x,y):q.moveTo(x,y);
+        }
+      };
+      arc(36,108,4,0,360);arc(36,148,4,0,360);
+      arc(78,108,20,-150,90);arc(78,148,20,-90,150);
+    }
+    q.stroke();q.shadowBlur=0;
+    upload(m);
+  });
+}
+// CRT screen: its own canvas, self-lit, drawn over the glass
+const sc=document.createElement('canvas');sc.width=512;sc.height=253;
+const sg=sc.getContext('2d'),calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+function drawCRT(t){
+  const W=512,H=253,R=26;
+  sg.save();sg.clearRect(0,0,W,H);sg.beginPath();sg.moveTo(R,0);
+  sg.arcTo(W,0,W,H,R);sg.arcTo(W,H,0,H,R);sg.arcTo(0,H,0,0,R);sg.arcTo(0,0,W,0,R);sg.clip();
+  sg.fillStyle='#010402';sg.fillRect(0,0,W,H);
+  if(t<.55){ // dot, then line, then full picture
+    const a=Math.min(1,t/.2),b=Math.max(0,Math.min(1,(t-.22)/.33)),w=8+(W-8)*a,h=4+(H-4)*b*b;
+    sg.shadowColor='#5dff9a';sg.shadowBlur=30;sg.globalAlpha=1-b*.6;sg.fillStyle='#d4ffe2';
+    sg.fillRect((W-w)/2,(H-h)/2,w,h);
+  }else{
+    const glow=(x,y,r0,r1,a,b)=>{const q=sg.createRadialGradient(x,y,r0,x,y,r1);q.addColorStop(0,a);q.addColorStop(1,b);sg.fillStyle=q;sg.fillRect(0,0,W,H)};
+    glow(W/2,H/2,0,W*.6,'#124a27','#04180c');
+    if(!calm){
+      const y=(t*50)%(H+80)-80,q=sg.createLinearGradient(0,y,0,y+80);
+      q.addColorStop(0,'#5dff9a00');q.addColorStop(.5,'#5dff9a18');q.addColorStop(1,'#5dff9a00');
+      sg.fillStyle=q;sg.fillRect(0,y,W,80);
+      sg.fillStyle='#8dffb522';for(let i=0;i<260;i++)sg.fillRect(Math.random()*W,Math.random()*H,2,2);
+    }
+    sg.fillStyle='#00000066';for(let y=0;y<H;y+=5)sg.fillRect(0,y,W,2);
+    glow(W/2,H/2,H*.35,W*.62,'#0000','#000c');
+    const flash=Math.max(0,.55-(t-.55)*1.8)+(calm?0:Math.random()*.025);
+    sg.globalAlpha=flash;sg.fillStyle='#b6ffce';sg.fillRect(0,0,W,H);
+  }
+  sg.restore();
+}
+const screen=plane(1.7,.84,.475,sc,O);screen.hidden=true;
 
-// drag to rotate, with a little momentum
-let yaw=-.55,pitch=.12,vy=0,vp=0,last=null;
-const el=renderer.domElement,limit=v=>Math.max(-1.3,Math.min(1.3,v));
-el.onpointerdown=e=>{last=[e.clientX,e.clientY];vy=vp=0;el.setPointerCapture(e.pointerId)};
-el.onpointermove=e=>{
-  if(!last)return;
-  vy=(e.clientX-last[0])*.01;vp=(e.clientY-last[1])*.008;
-  yaw+=vy;pitch=limit(pitch+vp);last=[e.clientX,e.clientY];
+// ---- controls ----
+const buttons=[...caps.map(p=>({p,axis:2,base:0,depth:.075,z:.45})),{p:topPos,axis:1,base:1.86,depth:.11,z:0,rx:60,ry:36},{p:redPos,axis:2,base:0,depth:.04,z:.29,bay:true}]
+  .map(b=>({...b,v:0,held:false,until:0}));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
+let yaw=-.55,pitch=.12,vy=0,vp=0,zooming=false,z=0,yaw0=0,pitch0=0,onAt=0,open=0;
+let aspect=1,z0=8.5,hv=3,far=10,wp=0,pid=null,action=null,start,prev,moved=0,grabP=0,rx=pitch,ry=yaw,cam=[0,0,8.5];
+function project(x,y,d){
+  let c=Math.cos(ry),s=Math.sin(ry);[x,d]=[c*x+s*d,-s*x+c*d];c=Math.cos(rx);s=Math.sin(rx);[y,d]=[c*y-s*d,s*y+c*d];
+  const w=cam[2]-d;return [(1+(x-cam[0])*3.4874/aspect/w)*innerWidth/2,(1-(y-cam[1])*3.4874/w)*innerHeight/2];
+}
+function onDevice(x,y){
+  const pts=[];for(const a of [-1.22,1.22])for(const b of [-1.82,1.82])for(const c of [-.4,.4])pts.push(project(a,b,c));
+  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+  return x>Math.min(...xs)&&x<Math.max(...xs)&&y>Math.min(...ys)&&y<Math.max(...ys);
+}
+function zoomIn(){
+  if(zooming||Math.cos(rx)*Math.cos(ry)<.6)return;
+  zooming=true;onAt=performance.now();screen.hidden=false;
+  yaw0=Math.atan2(Math.sin(yaw),Math.cos(yaw));pitch0=pitch;vy=vp=0;
+  document.getElementById('hint').textContent='';
+}
+cv.onpointerdown=e=>{
+  if(pid!==null)return;
+  pid=e.pointerId;cv.setPointerCapture(pid);
+  const x=e.clientX,y=e.clientY;start=prev=[x,y];moved=0;action=null;
+  if(!zooming){action='turn';vy=vp=0;return}
+  if(z<1)return;
+  const dist=(p,d,a,b)=>{const s=project(p[0],p[1],d);return Math.hypot((x-s[0])/a,(y-s[1])/b)};
+  if(wp<1&&dist(wheelPos,.15,56,56)<1){action='wheel';grabP=wp;return}
+  let best=1;
+  for(const b of buttons){if(b.bay&&open<1)continue;const d=dist(b.p,b.z,b.rx||31,b.ry||44);if(d<best){best=d;action=b}}
+  if(action){action.held=true;action.until=performance.now()+130}
 };
-el.onpointerup=el.onpointercancel=()=>last=null;
-el.onkeydown=e=>{
+cv.onpointermove=e=>{
+  if(e.pointerId!==pid)return;
+  const x=e.clientX,y=e.clientY;moved=Math.max(moved,Math.hypot(x-start[0],y-start[1]));
+  if(action==='turn'&&!zooming&&moved>8){vy=(x-prev[0])*.01;vp=(y-prev[1])*.008;yaw+=vy;pitch=clamp(pitch+vp,-1.3,1.3)}
+  if(action==='wheel'){wp=clamp(grabP+(y-start[1])/(1.6*innerHeight/(2*hv)),0,1);if(wp>.96){wp=1;action=null}}
+  prev=[x,y];
+};
+function release(e,cancelled){
+  if(e.pointerId!==pid)return;
+  if(action==='turn'&&moved<=8){vy=vp=0;if(!cancelled&&onDevice(e.clientX,e.clientY))zoomIn()}
+  if(action&&action.p)action.held=false;
+  pid=null;action=null;
+}
+cv.onpointerup=e=>release(e,false);cv.onpointercancel=e=>release(e,true);
+cv.onkeydown=e=>{
+  if(e.key==='Enter')zoomIn();
   if(e.key==='ArrowLeft')vy=-.08;if(e.key==='ArrowRight')vy=.08;
   if(e.key==='ArrowUp')vp=-.05;if(e.key==='ArrowDown')vp=.05;
 };
-
 function size(){
-  renderer.setSize(innerWidth,innerHeight);
-  camera.aspect=innerWidth/innerHeight;
-  camera.position.z=Math.max(8.5,5.6/camera.aspect);
-  camera.updateProjectionMatrix();
+  const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;
+  cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px';gl.viewport(0,0,cv.width,cv.height);
+  aspect=innerWidth/innerHeight;z0=Math.max(8.5,5.6/aspect);
+  hv=Math.max(1.56/aspect,2.07);far=.4+hv*3.4874;
 }
 addEventListener('resize',size);size();
-renderer.setAnimationLoop(()=>{
-  if(!last){yaw+=vy;pitch=limit(pitch+vp);vy*=.93;vp*=.9}
-  device.rotation.set(pitch,yaw,0);
-  renderer.render(scene,camera);
-});
+let then=performance.now();
+function frame(){
+  const now=performance.now(),dt=Math.min(.05,(now-then)/1000);then=now;
+  if(zooming)z=Math.min(1,z+dt/.7);
+  else if(pid===null){yaw+=vy;pitch=clamp(pitch+vp,-1.3,1.3);vy*=.93;vp*=.9}
+  const t=ease(z);
+  rx=zooming?pitch0*(1-t):pitch;ry=zooming?yaw0*(1-t):yaw;cam=[.14*t,.085*t,z0+(far-z0)*t];
+  for(const b of buttons){
+    b.v+=((b.held||now<b.until?1:0)-b.v)*Math.min(1,dt*30);
+    b.p[b.axis]=b.base-b.v*b.depth;
+  }
+  if(action!=='wheel'&&wp<1){wp-=wp*Math.min(1,dt*12);if(wp<.002)wp=0}
+  wheelPos[1]=.55-wp*1.6;spin.a=-wp*1.6/.36;
+  if(wp===1)open=Math.min(1,open+dt/1.1);
+  lidPos[2]=-.05*ease(open/.2);              // sinks a little
+  lidPos[1]=CY-(Y1-Y0+.04)*ease((open-.2)/.8); // then slides down
+  for(const m of bay)m.hidden=wp<1;   // nothing dark behind the closed lid to show at its edges
+  if(open>0)drawScopes(now/1000);
+  if(onAt){drawCRT((now-onAt)/1000);upload(screen)}
+  gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniform2f(uRot,rx,ry);gl.uniform3fv(uCam,cam);gl.uniform1f(uAsp,aspect);
+  for(const m of list){
+    if(m.hidden)continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,20,0);gl.vertexAttribPointer(aU,2,gl.FLOAT,false,20,12);
+    gl.uniform3fv(uOff,m.o);gl.uniform1f(uSpin,m.s.a);gl.uniform3fv(uCol,m.c);gl.uniform1i(uTex,!!m.t);
+    if(m.t)gl.bindTexture(gl.TEXTURE_2D,m.t);
+    gl.drawArrays(gl.TRIANGLES,0,m.n);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>
