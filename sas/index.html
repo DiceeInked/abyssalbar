@@ -136,28 +136,49 @@ const scopes=[.07,.57].map(x=>{
   const pos=[x,CY,0];slab(.42,.78,.07,FLOOR,.19,0,0x141418,pos);
   const c=canvas(128,256);return {q:c.getContext('2d'),m:plane(.35,.7,.193,c,pos)};
 });
+const catFace=canvas(128,256);
+{
+  const c=catFace.getContext('2d');
+  c.clearRect(0,0,128,256);
+  c.save();
+  c.translate(64,128);
+  c.rotate(Math.PI/2);
+  c.fillStyle='#6dffa5';
+  c.shadowColor='#6dffa5';
+  c.shadowBlur=12;
+  c.font='700 94px ui-monospace,Menlo,monospace';
+  c.textAlign='center';
+  c.textBaseline='middle';
+  c.fillText('>:3',0,0);
+  c.restore();
+}
 function drawScopes(t){
   scopes.forEach(({q,m},n)=>{
     q.fillStyle='#06190d';q.fillRect(0,0,128,256);
     q.strokeStyle='#6dffa5';q.lineWidth=4;q.lineCap='round';q.shadowColor='#6dffa5';q.shadowBlur=10;q.beginPath();
-    const shake=i=>Math.sin(i*.9+t*11)*1.6+(Math.random()-.5)*2.2;
     if(n===0){ // noisy signal running top to bottom
       for(let i=0;i<=120;i++){
         const x=64+Math.sin(i*.11+t*5)*28*Math.sin(t*.7)+Math.sin(i*.31-t*8.3)*18*Math.cos(t*1.3)+(Math.random()-.5)*12,y=4+i*2.07;
         i?q.lineTo(x,y):q.moveTo(x,y);
       }
-    }else{ // rotated >:3 face with horizontal-only jitter
-      q.save();
-      q.translate(64+shake(0),128);
-      q.rotate(Math.PI/2);
-      q.fillStyle='#6dffa5';
-      q.font='700 78px ui-monospace,Menlo,monospace';
-      q.textAlign='center';
-      q.textBaseline='middle';
-      q.fillText('>:3',0,0);
-      q.restore();
+      q.stroke();
+    }else{ // the rotated cat face is distorted in horizontal scan slices
+      for(let y=0;y<256;y+=2){
+        const wave=Math.sin(y*.11+t*5)*11+Math.sin(y*.31-t*8.3)*7;
+        const noise=(Math.random()-.5)*4;
+        let offset=wave+noise;
+        q.drawImage(catFace,0,y,128,2,offset,y,128,2);
+      }
+      // Longer, stronger horizontal tear bands make the glitch more noticeable.
+      for(let band=0;band<4;band++){
+        const y=(Math.floor(t*13)*37+band*67)%244;
+        const h=5+(band%3)*3;
+        const offset=(Math.random()-.5)*34+Math.sin(t*9+band*2)*12;
+        q.globalAlpha=.9;
+        q.drawImage(catFace,0,y,128,h,offset,y,128,h);
+      }
+      q.globalAlpha=1;
     }
-    if(n===0)q.stroke();
     q.shadowBlur=0;
     upload(m);
   });
