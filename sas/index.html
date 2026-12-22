@@ -146,17 +146,19 @@ function drawScopes(t){
         const x=64+Math.sin(i*.11+t*5)*28*Math.sin(t*.7)+Math.sin(i*.31-t*8.3)*18*Math.cos(t*1.3)+(Math.random()-.5)*12,y=4+i*2.07;
         i?q.lineTo(x,y):q.moveTo(x,y);
       }
-    }else{ // a shaky :3
-      const arc=(cx,cy,r,from,to)=>{
-        for(let i=0;i<=24;i++){
-          const a=(from+(to-from)*i/24)*Math.PI/180,x=cx+Math.cos(a)*r+shake(i),y=cy+Math.sin(a)*r+shake(i+7);
-          i?q.lineTo(x,y):q.moveTo(x,y);
-        }
-      };
-      arc(36,108,4,0,360);arc(36,148,4,0,360);
-      arc(78,108,20,-150,90);arc(78,148,20,-90,150);
+    }else{ // rotated >:3 face with horizontal-only jitter
+      q.save();
+      q.translate(64+shake(0),128);
+      q.rotate(Math.PI/2);
+      q.fillStyle='#6dffa5';
+      q.font='700 78px ui-monospace,Menlo,monospace';
+      q.textAlign='center';
+      q.textBaseline='middle';
+      q.fillText('>:3',0,0);
+      q.restore();
     }
-    q.stroke();q.shadowBlur=0;
+    if(n===0)q.stroke();
+    q.shadowBlur=0;
     upload(m);
   });
 }
