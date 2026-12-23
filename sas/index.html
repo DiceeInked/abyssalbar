@@ -323,7 +323,7 @@ function seedRealmDots(){
     else if(edge===1){x=realmWidth;y=along*realmHeight}
     else if(edge===2){x=along*realmWidth;y=realmHeight}
     else{x=0;y=along*realmHeight}
-    realmDots.push({x,y,r:1.65+Math.random()*.25});
+    realmDots.push({x,y,r:1.8});
   }
 }
 function handleRealmMotion(event){
@@ -381,8 +381,9 @@ function drawRealmDots(now){
     const distance=Math.max(1,Math.hypot(dx,dy));
     const inwardX=dx/distance,inwardY=dy/distance;
     const depthFlow=Math.min(1,Math.abs(az)/Math.max(.1,Math.hypot(ax,ay,az)));
-    const vx=dirX*(1-depthFlow*.35)+inwardX*depthFlow*.35;
-    const vy=dirY*(1-depthFlow*.35)+inwardY*depthFlow*.35;
+    const inwardWeight=.22+depthFlow*.28;
+    const vx=dirX*(1-inwardWeight)+inwardX*inwardWeight;
+    const vy=dirY*(1-inwardWeight)+inwardY*inwardWeight;
     dot.x+=vx*speed*dt;
     dot.y+=vy*speed*dt;
     // Re-enter from the opposite edge after crossing the viewport. Dots
