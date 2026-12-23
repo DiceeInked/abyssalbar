@@ -27,7 +27,8 @@ The next major development focus is real-time spatial voice communication in the
 - Live microphone audio between participants.
 - Unconnected voice is audible at 50% when distance is 16 world units or less.
 - Unconnected voice is inaudible beyond 16 units.
-- Mutual connections are intended to improve connected participants' audio experience; the exact beyond-range rule and overlapping-connection mix still require confirmation.
+- Mutual connections make the connected pair audible to each other at 100% volume in both directions, regardless of distance; this overrides the 16-unit cutoff for that pair only.
+- How overlapping connections affect third-party listeners and simultaneous-speaker mixing still requires confirmation.
 - Multiple simultaneous connections must be supported.
 - No video calling is currently specified.
 
