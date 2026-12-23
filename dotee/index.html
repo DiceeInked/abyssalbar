@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>DOTEE · Sun</title>
+<title>DOTEE · Spatial Audio</title>
 <style>
 :root{color-scheme:light;--ink:#24272a;--muted:#858b90;--panel:rgba(255,255,255,.94);--line:#e8eaec;--dot-color:#e7a7bc}
 *{box-sizing:border-box}
@@ -13,7 +13,6 @@ body{touch-action:none}
 #world{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .hud{position:fixed;z-index:2;left: max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px;pointer-events:none}
 .brand{font-size:13px;font-weight:800;letter-spacing:.16em;color:#52585d}
-.version{font-size:10px;letter-spacing:.08em;color:#a1a6aa;border-left:1px solid #dfe2e4;padding-left:10px}
 .panel{position:fixed;z-index:3;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:13px;padding:11px 13px;border:1px solid rgba(25,30,35,.08);border-radius:18px;background:var(--panel);box-shadow:0 5px 24px rgba(25,30,35,.08);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);touch-action:pan-y}
 .preview-wrap{display:grid;justify-items:center;gap:5px}
 .preview-label,.field-label{font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#858b90}
@@ -30,7 +29,7 @@ body{touch-action:none}
 </head>
 <body>
 <canvas id="world" aria-label="DOTEE dot grid movement prototype"></canvas>
-<div class="hud"><div class="brand">DOTEE</div><div class="version">SUN 0.1</div></div>
+<div class="hud"><div class="brand">DOTEE</div></div>
 <div class="hint" id="hint">Drag to move · Release to settle</div>
 <div class="panel">
   <div class="preview-wrap">
@@ -154,7 +153,6 @@ body{touch-action:none}
       for(let gx=minX;gx<=maxX;gx++){
         const wx=gx*spacing,wy=gy*spacing;
         const sx=wx-cameraX+width/2,sy=wy-cameraY+height/2;
-        if(gx===0&&gy===0)continue;
         const key=gx+","+gy;
         const isSelected=wx===selectedX&&wy===selectedY;
         const scale=scaleAt(key,performance.now());
@@ -170,10 +168,6 @@ body{touch-action:none}
           circle(sx,sy,dotRadius*scale,"#dfe2e4");
         }
       }
-    }
-    const sunX=width/2-cameraX,sunY=height/2-cameraY;
-    if(sunX>=-16&&sunX<=width+16&&sunY>=-16&&sunY<=height+16){
-      circle(sunX,sunY,15,"#ffd54a");
     }
   }
   function stopAnimation(){if(animationFrame)cancelAnimationFrame(animationFrame);animationFrame=0;}
