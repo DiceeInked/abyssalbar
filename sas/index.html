@@ -403,7 +403,7 @@ function zoomIn(){
   document.getElementById('hint').textContent='';
 }
 cv.onpointerdown=e=>{
-  if(pid!==null||go)return;
+  if(pid!==null)return;
   pid=e.pointerId;cv.setPointerCapture(pid);
   const x=e.clientX,y=e.clientY;start=prev=[x,y];moved=0;action=null;
   if(!zooming){action='turn';vy=vp=0;return}
