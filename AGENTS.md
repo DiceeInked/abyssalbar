@@ -15,10 +15,11 @@ Current normal-world audio rules already specified:
 - An unconnected participant is audible at 50% volume when their world-space distance is 16 units or less.
 - At distances greater than 16 units, an unconnected participant is inaudible.
 - The threshold is inclusive at exactly 16 units.
-- Mutual connections are intended to provide a clearer/louder audio relationship.
+- A mutual connection makes the connected pair audible to each other at 100% volume in both directions, regardless of world-space distance.
+- This is a pair-specific override: unconnected participants still follow the 50%-within-16-units rule.
 - Multiple simultaneous connections must be supported.
 
-Do not silently decide unresolved behavior such as whether a connected participant remains audible beyond 16 units, how overlapping connection pairs affect third-party listeners, how a connection is cancelled/disconnected, or whether connection state persists across sessions.
+Do not silently decide unresolved behavior such as how overlapping connection pairs affect third-party listeners, how a connection is cancelled/disconnected, or whether connection state persists across sessions.
 
 No video calling is specified.
 
