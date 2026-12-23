@@ -14,20 +14,6 @@ p{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 24px);
 <p id="hint">Drag to turn it. Tap the screen side.</p>
 <script>
 'use strict';
-
-/*
-  SOURCE MAP
-  01. WebGL setup and shader program
-  02. Geometry, drawing and texture helpers
-  03. Device body and physical controls
-  04. Bay displays and their animations
-  05. Screen, camera and motion calibration
-  06. Pointer and keyboard controls
-  07. Viewport sizing and render loop
-*/
-/* ============================================================
-   01. WEBGL SETUP AND SHADERS
-============================================================ */
 const cv=document.createElement('canvas');document.body.appendChild(cv);
 cv.tabIndex=0;cv.setAttribute('aria-label','Device. Drag to turn it, tap the screen side to open.');
 const gl=cv.getContext('webgl',{antialias:true,alpha:false});
@@ -47,9 +33,6 @@ gl.enableVertexAttribArray(aP);gl.enableVertexAttribArray(aU);
 gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
 gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
 
-/* ============================================================
-   02. GEOMETRY, DRAWING AND TEXTURE HELPERS
-============================================================ */
 const list=[],still={a:0};
 const rgb=(h,k=1)=>[(h>>16&255)*k/255,(h>>8&255)*k/255,(h&255)*k/255];
 function mesh(data,color,pos,extra){
@@ -102,9 +85,7 @@ function plane(w,h,z,canvas,pos,back){
 function upload(m){gl.bindTexture(gl.TEXTURE_2D,m.t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.canvas)}
 function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
 
-/* ============================================================
-   03. DEVICE BODY AND PHYSICAL CONTROLS
-============================================================ */
+// ---- the device ----
 const SHELL=0xd9d5cc,ORANGE=0xf0682c,BLACK=0x2a2a2e,TRIM=0x8d897f,O=[0,0,0];
 const HX=.965,Y0=.64,Y1=1.56,FLOOR=.17,CY=(Y0+Y1)/2;   // the bay opening
 slab(2.44,3.64,.54,-.395,.395,.12,SHELL,O,[-HX,HX,Y0,Y1]);
@@ -141,343 +122,82 @@ const wheelPos=[1.14,.55,0],spin={a:0};
   const hub=ring.map(p=>[p[0]*.24,p[1]*.24]),h=[];fan(h,hub,.155);mesh(h,rgb(0x8d897f),wheelPos,{s:spin});
   for(const [a,c] of [[light,0x4a4a52],[dark,0x232327],[ends,0x55555c]])mesh(a,rgb(c),wheelPos,{s:spin});
 }
-// Back label and screws
+// back label and screws
 const lab=canvas(512,640),k=lab.getContext('2d');
 k.fillStyle='#d9d5cc';k.fillRect(0,0,512,640);k.fillStyle='#2a2a2e';k.textAlign='center';
 [['/\\_/\\',110,54],['( o.o )',170,54],['CRAZY CAT',270,48],['CREATIONS',325,48],['Realm Scanner',420,32],['Model CCC-0',470,28],['Serial 000-MEOW',510,28],['Do not lick.',580,24]]
   .forEach(([t,y,s])=>{k.font=`${s>40?700:500} ${s}px ui-monospace,Menlo,monospace`;k.fillText(t,256,y)});
 plane(1.6,2,-.397,lab,O,true);
 for(const x of [-.85,.85])for(const y of [-1.42,1.42])disc(.075,-.42,-.39,0x77736a,[x,y,0]);
-// Hidden bay components
+// behind the lid
 disc(.22,FLOOR,.2,TRIM,[-.55,CY,0]);
 const redPos=[-.55,CY,0];disc(.17,.19,.29,0xd62828,redPos);
-/* ============================================================
-   04. BAY DISPLAYS AND THEIR ANIMATIONS
-============================================================ */
 const scopes=[.07,.57].map(x=>{
   const pos=[x,CY,0];slab(.42,.78,.07,FLOOR,.19,0,0x141418,pos);
   const c=canvas(128,256);return {q:c.getContext('2d'),m:plane(.35,.7,.193,c,pos)};
 });
-const catFace=canvas(128,256);
-{
-  const c=catFace.getContext('2d');
-  c.clearRect(0,0,128,256);
-  c.save();
-  c.translate(64,128);
-  c.rotate(Math.PI/2);
-  c.fillStyle='#6dffa5';
-  c.shadowColor='#6dffa5';
-  c.shadowBlur=12;
-  c.font='700 94px ui-monospace,Menlo,monospace';
-  c.textAlign='center';
-  c.textBaseline='middle';
-  c.fillText('>:3',0,0);
-  c.restore();
-}
 function drawScopes(t){
   scopes.forEach(({q,m},n)=>{
     q.fillStyle='#06190d';q.fillRect(0,0,128,256);
     q.strokeStyle='#6dffa5';q.lineWidth=4;q.lineCap='round';q.shadowColor='#6dffa5';q.shadowBlur=10;q.beginPath();
+    const shake=i=>Math.sin(i*.9+t*11)*1.6+(Math.random()-.5)*2.2;
     if(n===0){ // noisy signal running top to bottom
       for(let i=0;i<=120;i++){
         const x=64+Math.sin(i*.11+t*5)*28*Math.sin(t*.7)+Math.sin(i*.31-t*8.3)*18*Math.cos(t*1.3)+(Math.random()-.5)*12,y=4+i*2.07;
         i?q.lineTo(x,y):q.moveTo(x,y);
       }
-      q.stroke();
-    }else{ // the rotated cat face is distorted in horizontal scan slices
-      for(let y=0;y<256;y+=2){
-        const wave=Math.sin(y*.11+t*5)*2.75+Math.sin(y*.31-t*8.3)*1.75;
-        const noise=(Math.random()-.5)*1;
-        let offset=wave+noise;
-        q.drawImage(catFace,0,y,128,2,offset,y,128,2);
-      }
-      // Subtle horizontal tear bands, at one quarter of the previous strength.
-      for(let band=0;band<4;band++){
-        const y=(Math.floor(t*13)*37+band*67)%244;
-        const h=5+(band%3)*3;
-        const offset=(Math.random()-.5)*8.5+Math.sin(t*9+band*2)*3;
-        q.globalAlpha=.9;
-        q.drawImage(catFace,0,y,128,h,offset,y,128,h);
-      }
-      q.globalAlpha=1;
+    }else{ // a shaky >:3, turned 90 degrees clockwise; it only glitches left and right
+      // same wave as the first scope (sideways only), sampled finely so it has the same jagged trace
+      const wave=y=>{const k=(y-4)/2.07;return Math.sin(k*.11+t*5)*9*Math.sin(t*.7)+Math.sin(k*.31-t*8.3)*6*Math.cos(t*1.3)+(Math.random()-.5)*7};
+      const line=pts=>{
+        const p=pts.map(([u,v])=>[64-v*1.6,132+u*1.6]);
+        q.moveTo(p[0][0]+wave(p[0][1]),p[0][1]);
+        for(let i=1;i<p.length;i++){
+          const [x0,y0]=p[i-1],[x1,y1]=p[i],n=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/2.1));
+          for(let k=1;k<=n;k++){const y=y0+(y1-y0)*k/n;q.lineTo(x0+(x1-x0)*k/n+wave(y),y)}
+        }
+      };
+      const mix=(a,b)=>[...Array(13)].map((_,i)=>[a[0]+(b[0]-a[0])*i/12,a[1]+(b[1]-a[1])*i/12]);
+      const arc=(u,v,r,from,to)=>[...Array(25)].map((_,i)=>{const a=(from+(to-from)*i/24)*Math.PI/180;return [u+Math.cos(a)*r,v+Math.sin(a)*r]});
+      line([...mix([-48,-18],[-30,0]),...mix([-30,0],[-48,18])]); // >
+      line(arc(-8,-18,3,0,360));line(arc(-8,18,3,0,360));          // :
+      line(arc(30,-16,16,-150,90));line(arc(30,16,16,-90,150));    // 3
     }
-    q.shadowBlur=0;
+    q.stroke();q.shadowBlur=0;
     upload(m);
   });
 }
-/* ============================================================
-   05. SCREEN, CAMERA AND MOTION CALIBRATION
-   The camera begins heavily scrambled. One strong motion event
-   clears that glitch for the rest of the current camera session.
-   CRT scanlines remain visible after calibration.
-============================================================ */
-
-const sc = document.createElement('canvas');
-sc.width = 512;
-sc.height = 253;
-const sg = sc.getContext('2d');
-const calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-
-const screen = plane(1.7, .84, .475, sc, O);
-screen.hidden = true;
-
-const cameraVideo = document.createElement('video');
-cameraVideo.autoplay = true;
-cameraVideo.muted = true;
-cameraVideo.playsInline = true;
-
-const cameraFrame = canvas(512, 253);
-const cameraFrameCtx = cameraFrame.getContext('2d');
-
-let cameraStream = null;
-let cameraOn = false;
-let cameraBusy = false;
-let lastShakeAt = null;
-let previousGravity = null;
-let motionHandler = null;
-
-/* Draw the monochrome camera image, then apply the screen's green tint. */
-function drawCameraFrame() {
-  const W = cameraFrame.width;
-  const H = cameraFrame.height;
-  cameraFrameCtx.clearRect(0, 0, W, H);
-  cameraFrameCtx.save();
-  cameraFrameCtx.filter = 'grayscale(1) contrast(1.55) brightness(.76)';
-  cameraFrameCtx.drawImage(cameraVideo, 0, 0, W, H);
-  cameraFrameCtx.restore();
-  cameraFrameCtx.save();
-  cameraFrameCtx.globalCompositeOperation = 'multiply';
-  cameraFrameCtx.fillStyle = '#70ff9a';
-  cameraFrameCtx.fillRect(0, 0, W, H);
-  cameraFrameCtx.restore();
-}
-
-/* A strength of 0 is clean; 1 is the full original glitch.
-   Keep the camera image visible underneath at every strength. */
-function drawCameraGlitch(strength) {
-  const W = cameraFrame.width;
-  const H = cameraFrame.height;
-  if (strength <= 0) return;
-
-  // Distortion is layered over the live image. Never fade the camera itself.
-  for (let y = 0; y < H; y += 5) {
-    const sliceHeight = 3 + Math.random() * 9;
-    if (Math.random() < .16 * strength) continue;
-    const sourceY = clamp(y + (Math.random() - .5) * 40 * strength, 0, H - sliceHeight);
-    const horizontalShift = (Math.random() - .5) * W * .96 * strength;
-    sg.globalAlpha = strength;
-    sg.drawImage(cameraFrame, 0, sourceY, W, sliceHeight,
-      horizontalShift, y, W, sliceHeight);
-  }
-
-  const noiseCount = Math.round(190 * strength);
-  for (let i = 0; i < noiseCount; i++) {
-    sg.globalAlpha = (.08 + Math.random() * .32) * strength;
-    sg.fillStyle = Math.random() < .5 ? '#caffd9' : '#001b09';
-    sg.fillRect(Math.random() * W, Math.random() * H,
-      2 + Math.random() * 30, 1 + Math.random() * 8);
-  }
-
-  const tearCount = Math.ceil(7 * strength);
-  for (let i = 0; i < tearCount; i++) {
-    const y = Math.random() * H;
-    const height = 2 + Math.random() * 12;
-    sg.globalAlpha = (.25 + Math.random() * .5) * strength;
-    sg.fillStyle = Math.random() < .5 ? '#caffd9' : '#001b09';
-    sg.fillRect(0, y, W, height);
-  }
-  sg.globalAlpha = 1;
-}
-
-/* These scanlines are the normal CRT treatment, not the camera glitch. */
-function drawScanlines() {
-  sg.fillStyle = '#00000066';
-  for (let y = 0; y < 253; y += 5) sg.fillRect(0, y, 512, 2);
-}
-
-function drawCRT(t) {
-  const W = 512, H = 253, R = 26;
-  sg.save();
-  sg.clearRect(0, 0, W, H);
-  sg.beginPath();
-  sg.moveTo(R, 0);
-  sg.arcTo(W, 0, W, H, R);
-  sg.arcTo(W, H, 0, H, R);
-  sg.arcTo(0, H, 0, 0, R);
-  sg.arcTo(0, 0, W, 0, R);
-  sg.clip();
-  sg.fillStyle = '#010402';
-  sg.fillRect(0, 0, W, H);
-
-  if (cameraOn && cameraVideo.readyState >= 2) {
-    drawCameraFrame();
-    // Always draw the live camera first. The glitch is an effect layered on top.
-    sg.globalAlpha = 1;
-    sg.drawImage(cameraFrame, 0, 0, W, H);
-    const glitchStrength = lastShakeAt === null
-      ? 1
-      : Math.min(1, (performance.now() - lastShakeAt) / 60000);
-    if (glitchStrength > 0) drawCameraGlitch(glitchStrength);
-    drawScanlines();
-    sg.restore();
-    return;
-  }
-
-  if (t < .55) {
-    const a = Math.min(1, t / .2);
-    const b = Math.max(0, Math.min(1, (t - .22) / .33));
-    const w = 8 + (W - 8) * a;
-    const h = 4 + (H - 4) * b * b;
-    sg.shadowColor = '#5dff9a';
-    sg.shadowBlur = 30;
-    sg.globalAlpha = 1 - b * .6;
-    sg.fillStyle = '#d4ffe2';
-    sg.fillRect((W - w) / 2, (H - h) / 2, w, h);
-  } else {
-    const glow = (x, y, r0, r1, a, b) => {
-      const q = sg.createRadialGradient(x, y, r0, x, y, r1);
-      q.addColorStop(0, a);
-      q.addColorStop(1, b);
-      sg.fillStyle = q;
-      sg.fillRect(0, 0, W, H);
-    };
-    glow(W / 2, H / 2, 0, W * .6, '#124a27', '#04180c');
-    if (!calm) {
-      const y = (t * 50) % (H + 80) - 80;
-      const q = sg.createLinearGradient(0, y, 0, y + 80);
-      q.addColorStop(0, '#5dff9a00');
-      q.addColorStop(.5, '#5dff9a18');
-      q.addColorStop(1, '#5dff9a00');
-      sg.fillStyle = q;
-      sg.fillRect(0, y, W, 80);
-      sg.fillStyle = '#8dffb522';
-      for (let i = 0; i < 260; i++) sg.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+// CRT screen: its own canvas, self-lit, drawn over the glass
+const sc=document.createElement('canvas');sc.width=512;sc.height=253;
+const sg=sc.getContext('2d'),calm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+function drawCRT(t){
+  const W=512,H=253,R=26;
+  sg.save();sg.clearRect(0,0,W,H);sg.beginPath();sg.moveTo(R,0);
+  sg.arcTo(W,0,W,H,R);sg.arcTo(W,H,0,H,R);sg.arcTo(0,H,0,0,R);sg.arcTo(0,0,W,0,R);sg.clip();
+  sg.fillStyle='#010402';sg.fillRect(0,0,W,H);
+  if(t<.55){ // dot, then line, then full picture
+    const a=Math.min(1,t/.2),b=Math.max(0,Math.min(1,(t-.22)/.33)),w=8+(W-8)*a,h=4+(H-4)*b*b;
+    sg.shadowColor='#5dff9a';sg.shadowBlur=30;sg.globalAlpha=1-b*.6;sg.fillStyle='#d4ffe2';
+    sg.fillRect((W-w)/2,(H-h)/2,w,h);
+  }else{
+    const glow=(x,y,r0,r1,a,b)=>{const q=sg.createRadialGradient(x,y,r0,x,y,r1);q.addColorStop(0,a);q.addColorStop(1,b);sg.fillStyle=q;sg.fillRect(0,0,W,H)};
+    glow(W/2,H/2,0,W*.6,'#124a27','#04180c');
+    if(!calm){
+      const y=(t*50)%(H+80)-80,q=sg.createLinearGradient(0,y,0,y+80);
+      q.addColorStop(0,'#5dff9a00');q.addColorStop(.5,'#5dff9a18');q.addColorStop(1,'#5dff9a00');
+      sg.fillStyle=q;sg.fillRect(0,y,W,80);
+      sg.fillStyle='#8dffb522';for(let i=0;i<260;i++)sg.fillRect(Math.random()*W,Math.random()*H,2,2);
     }
-    drawScanlines();
-    glow(W / 2, H / 2, H * .35, W * .62, '#0000', '#000c');
-    const flash = Math.max(0, .55 - (t - .55) * 1.8) + (calm ? 0 : Math.random() * .025);
-    sg.globalAlpha = flash;
-    sg.fillStyle = '#b6ffce';
-    sg.fillRect(0, 0, W, H);
+    sg.fillStyle='#00000066';for(let y=0;y<H;y+=5)sg.fillRect(0,y,W,2);
+    glow(W/2,H/2,H*.35,W*.62,'#0000','#000c');
+    const flash=Math.max(0,.55-(t-.55)*1.8)+(calm?0:Math.random()*.025);
+    sg.globalAlpha=flash;sg.fillStyle='#b6ffce';sg.fillRect(0,0,W,H);
   }
   sg.restore();
 }
+const screen=plane(1.7,.84,.475,sc,O);screen.hidden=true;
 
-/* A deliberately strong shake resets the 60-second glitch cycle. */
-function handleDeviceMotion(event) {
-  if (!cameraOn) return;
-  const acceleration = event.acceleration;
-  if (acceleration && Number.isFinite(acceleration.x) &&
-      Number.isFinite(acceleration.y) && Number.isFinite(acceleration.z) &&
-      Math.hypot(acceleration.x, acceleration.y, acceleration.z) >= 12.0) {
-    lastShakeAt = performance.now();
-    previousGravity = null;
-    return;
-  }
-  const rotation = event.rotationRate;
-  if (rotation && Number.isFinite(rotation.alpha) &&
-      Number.isFinite(rotation.beta) && Number.isFinite(rotation.gamma) &&
-      Math.hypot(rotation.alpha, rotation.beta, rotation.gamma) >= 360) {
-    lastShakeAt = performance.now();
-    previousGravity = null;
-    return;
-  }
-  const gravity = event.accelerationIncludingGravity;
-  if (gravity && Number.isFinite(gravity.x) &&
-      Number.isFinite(gravity.y) && Number.isFinite(gravity.z)) {
-    const currentGravity = { x: gravity.x, y: gravity.y, z: gravity.z };
-    if (previousGravity) {
-      const change = Math.hypot(
-        currentGravity.x - previousGravity.x,
-        currentGravity.y - previousGravity.y,
-        currentGravity.z - previousGravity.z
-      );
-      if (change >= 10.5) {
-        lastShakeAt = performance.now();
-        previousGravity = null;
-        return;
-      }
-    }
-    previousGravity = currentGravity;
-  }
-}
-
-function requestMotionAccess() {
-  if (typeof DeviceMotionEvent === 'undefined') return Promise.resolve(false);
-  if (typeof DeviceMotionEvent.requestPermission !== 'function') return Promise.resolve(true);
-  try {
-    return DeviceMotionEvent.requestPermission()
-      .then(result => result === 'granted')
-      .catch(() => false);
-  } catch {
-    return Promise.resolve(false);
-  }
-}
-
-function stopCamera() {
-  if (motionHandler) {
-    window.removeEventListener('devicemotion', motionHandler);
-    motionHandler = null;
-  }
-  if (cameraStream) {
-    cameraStream.getTracks().forEach(track => track.stop());
-    cameraStream = null;
-  }
-  cameraVideo.srcObject = null;
-  cameraOn = false;
-  lastShakeAt = null;
-  previousGravity = null;
-}
-
-/* One press starts the camera; the next press stops it. */
-async function startCamera() {
-  if (cameraBusy) return;
-  cameraBusy = true;
-  let requestedStream = null;
-  try {
-    const motionRequest = requestMotionAccess();
-    if (!navigator.mediaDevices ||
-        typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      throw new Error('Camera access is unavailable');
-    }
-    requestedStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' } },
-      audio: false
-    });
-    if (!requestedStream || requestedStream.getVideoTracks().length === 0) {
-      requestedStream?.getTracks().forEach(track => track.stop());
-      return;
-    }
-    cameraStream = requestedStream;
-    cameraVideo.srcObject = cameraStream;
-    await cameraVideo.play();
-    lastShakeAt = null;
-    previousGravity = null;
-    cameraOn = true;
-    if (await motionRequest) {
-      motionHandler = handleDeviceMotion;
-      window.addEventListener('devicemotion', motionHandler);
-    }
-  } catch {
-    if (requestedStream) requestedStream.getTracks().forEach(track => track.stop());
-    stopCamera();
-  } finally {
-    cameraBusy = false;
-  }
-}
-
-async function toggleCamera() {
-  if (cameraBusy) return;
-  if (cameraOn) {
-    stopCamera();
-    return;
-  }
-  await startCamera();
-}
-
-/* ============================================================
-   06. POINTER AND KEYBOARD CONTROLS
-============================================================ */
+// ---- controls ----
 const buttons=[...caps.map(p=>({p,axis:2,base:0,depth:.075,z:.45})),{p:topPos,axis:1,base:1.86,depth:.11,z:0,rx:60,ry:36},{p:redPos,axis:2,base:0,depth:.04,z:.29,bay:true}]
   .map(b=>({...b,v:0,held:false,until:0}));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
@@ -519,11 +239,9 @@ cv.onpointermove=e=>{
 };
 function release(e,cancelled){
   if(e.pointerId!==pid)return;
-  const releasedAction=action;
   if(action==='turn'&&moved<=8){vy=vp=0;if(!cancelled&&onDevice(e.clientX,e.clientY))zoomIn()}
   if(action&&action.p)action.held=false;
   pid=null;action=null;
-  if(!cancelled&&moved<=12&&releasedAction&&releasedAction.p===topPos&&zooming&&z>=.98)toggleCamera();
 }
 cv.onpointerup=e=>release(e,false);cv.onpointercancel=e=>release(e,true);
 cv.onkeydown=e=>{
@@ -531,9 +249,6 @@ cv.onkeydown=e=>{
   if(e.key==='ArrowLeft')vy=-.08;if(e.key==='ArrowRight')vy=.08;
   if(e.key==='ArrowUp')vp=-.05;if(e.key==='ArrowDown')vp=.05;
 };
-/* ============================================================
-   07. VIEWPORT SIZING AND RENDER LOOP
-============================================================ */
 function size(){
   const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;
   cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px';gl.viewport(0,0,cv.width,cv.height);
