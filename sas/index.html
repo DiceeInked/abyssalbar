@@ -232,8 +232,6 @@ const cameraFrameCtx = cameraFrame.getContext('2d');
 let cameraStream = null;
 let cameraOn = false;
 let cameraBusy = false;
-let cameraPermissionReady = false;
-let motionPermissionReady = false;
 let cameraCalibrated = false;
 let previousGravity = null;
 let motionHandler = null;
@@ -270,22 +268,15 @@ function drawCameraGlitch() {
 
     const sourceY = clamp(y + (Math.random() - .5) * 40, 0, H - sliceHeight);
     const horizontalShift = (Math.random() - .5) * W * .96;
-    sg.drawImage(
-      cameraFrame,
-      0, sourceY, W, sliceHeight,
-      horizontalShift, y, W, sliceHeight
-    );
+    sg.drawImage(cameraFrame, 0, sourceY, W, sliceHeight,
+      horizontalShift, y, W, sliceHeight);
   }
 
   for (let i = 0; i < 190; i++) {
     sg.globalAlpha = .08 + Math.random() * .32;
     sg.fillStyle = Math.random() < .5 ? '#caffd9' : '#001b09';
-    sg.fillRect(
-      Math.random() * W,
-      Math.random() * H,
-      2 + Math.random() * 30,
-      1 + Math.random() * 8
-    );
+    sg.fillRect(Math.random() * W, Math.random() * H,
+      2 + Math.random() * 30, 1 + Math.random() * 8);
   }
 
   for (let i = 0; i < 7; i++) {
@@ -295,7 +286,6 @@ function drawCameraGlitch() {
     sg.fillStyle = Math.random() < .5 ? '#caffd9' : '#001b09';
     sg.fillRect(0, y, W, height);
   }
-
   sg.globalAlpha = 1;
 }
 
@@ -306,10 +296,7 @@ function drawScanlines() {
 }
 
 function drawCRT(t) {
-  const W = 512;
-  const H = 253;
-  const R = 26;
-
+  const W = 512, H = 253, R = 26;
   sg.save();
   sg.clearRect(0, 0, W, H);
   sg.beginPath();
@@ -324,26 +311,18 @@ function drawCRT(t) {
 
   if (cameraOn && cameraVideo.readyState >= 2) {
     drawCameraFrame();
-
-    if (cameraCalibrated) {
-      // Strong motion has been detected: show the clean image from now on.
-      sg.drawImage(cameraFrame, 0, 0);
-    } else {
-      drawCameraGlitch();
-    }
-
+    if (cameraCalibrated) sg.drawImage(cameraFrame, 0, 0);
+    else drawCameraGlitch();
     drawScanlines();
     sg.restore();
     return;
   }
 
   if (t < .55) {
-    // Startup: dot, then line, then full picture.
     const a = Math.min(1, t / .2);
     const b = Math.max(0, Math.min(1, (t - .22) / .33));
     const w = 8 + (W - 8) * a;
     const h = 4 + (H - 4) * b * b;
-
     sg.shadowColor = '#5dff9a';
     sg.shadowBlur = 30;
     sg.globalAlpha = 1 - b * .6;
@@ -357,9 +336,7 @@ function drawCRT(t) {
       sg.fillStyle = q;
       sg.fillRect(0, 0, W, H);
     };
-
     glow(W / 2, H / 2, 0, W * .6, '#124a27', '#04180c');
-
     if (!calm) {
       const y = (t * 50) % (H + 80) - 80;
       const q = sg.createLinearGradient(0, y, 0, y + 80);
@@ -368,58 +345,39 @@ function drawCRT(t) {
       q.addColorStop(1, '#5dff9a00');
       sg.fillStyle = q;
       sg.fillRect(0, y, W, 80);
-
       sg.fillStyle = '#8dffb522';
       for (let i = 0; i < 260; i++) sg.fillRect(Math.random() * W, Math.random() * H, 2, 2);
     }
-
     drawScanlines();
     glow(W / 2, H / 2, H * .35, W * .62, '#0000', '#000c');
-
     const flash = Math.max(0, .55 - (t - .55) * 1.8) + (calm ? 0 : Math.random() * .025);
     sg.globalAlpha = flash;
     sg.fillStyle = '#b6ffce';
     sg.fillRect(0, 0, W, H);
   }
-
   sg.restore();
 }
 
 /* Detect a decisive movement, not tiny sensor noise. */
 function handleDeviceMotion(event) {
   if (!cameraOn || cameraCalibrated) return;
-
   const acceleration = event.acceleration;
-  if (
-    acceleration &&
-    Number.isFinite(acceleration.x) &&
-    Number.isFinite(acceleration.y) &&
-    Number.isFinite(acceleration.z) &&
-    Math.hypot(acceleration.x, acceleration.y, acceleration.z) >= 6.0
-  ) {
+  if (acceleration && Number.isFinite(acceleration.x) &&
+      Number.isFinite(acceleration.y) && Number.isFinite(acceleration.z) &&
+      Math.hypot(acceleration.x, acceleration.y, acceleration.z) >= 6.0) {
     cameraCalibrated = true;
     return;
   }
-
   const rotation = event.rotationRate;
-  if (
-    rotation &&
-    Number.isFinite(rotation.alpha) &&
-    Number.isFinite(rotation.beta) &&
-    Number.isFinite(rotation.gamma) &&
-    Math.hypot(rotation.alpha, rotation.beta, rotation.gamma) >= 190
-  ) {
+  if (rotation && Number.isFinite(rotation.alpha) &&
+      Number.isFinite(rotation.beta) && Number.isFinite(rotation.gamma) &&
+      Math.hypot(rotation.alpha, rotation.beta, rotation.gamma) >= 190) {
     cameraCalibrated = true;
     return;
   }
-
   const gravity = event.accelerationIncludingGravity;
-  if (
-    gravity &&
-    Number.isFinite(gravity.x) &&
-    Number.isFinite(gravity.y) &&
-    Number.isFinite(gravity.z)
-  ) {
+  if (gravity && Number.isFinite(gravity.x) &&
+      Number.isFinite(gravity.y) && Number.isFinite(gravity.z)) {
     const currentGravity = { x: gravity.x, y: gravity.y, z: gravity.z };
     if (previousGravity) {
       const change = Math.hypot(
@@ -445,16 +403,6 @@ function requestMotionAccess() {
   }
 }
 
-function requestCameraAccess() {
-  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-    return Promise.reject(new Error('Camera access is unavailable'));
-  }
-  return navigator.mediaDevices.getUserMedia({
-    video: { facingMode: { ideal: 'environment' } },
-    audio: false
-  });
-}
-
 function stopCamera() {
   if (motionHandler) {
     window.removeEventListener('devicemotion', motionHandler);
@@ -470,44 +418,24 @@ function stopCamera() {
   previousGravity = null;
 }
 
-/*
-  First press requests permissions only. The temporary camera stream is
-  stopped immediately after permission is granted. It never starts the
-  visible camera feed. A separate press is required to start the camera.
-*/
-async function requestDevicePermissions() {
-  if (cameraBusy) return;
-  cameraBusy = true;
-  let temporaryStream = null;
-
-  try {
-    const motionRequest = requestMotionAccess();
-    temporaryStream = await requestCameraAccess();
-    if (!temporaryStream || temporaryStream.getVideoTracks().length === 0) {
-      temporaryStream?.getTracks().forEach(track => track.stop());
-      return;
-    }
-
-    const motionGranted = await motionRequest;
-    temporaryStream.getTracks().forEach(track => track.stop());
-    temporaryStream = null;
-    cameraPermissionReady = true;
-    motionPermissionReady = motionGranted;
-  } catch {
-    if (temporaryStream) temporaryStream.getTracks().forEach(track => track.stop());
-  } finally {
-    cameraBusy = false;
-  }
-}
-
-/* A separate button press starts the camera after permission approval. */
+/* One press starts the camera; the next press stops it. */
 async function startCamera() {
-  if (cameraBusy || !cameraPermissionReady) return;
+  if (cameraBusy) return;
   cameraBusy = true;
   let requestedStream = null;
 
   try {
-    requestedStream = await requestCameraAccess();
+    // Both permission requests begin directly from the button interaction.
+    const motionRequest = requestMotionAccess();
+    if (!navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      throw new Error('Camera access is unavailable');
+    }
+
+    requestedStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false
+    });
     if (!requestedStream || requestedStream.getVideoTracks().length === 0) {
       requestedStream?.getTracks().forEach(track => track.stop());
       return;
@@ -520,7 +448,7 @@ async function startCamera() {
     previousGravity = null;
     cameraOn = true;
 
-    if (motionPermissionReady) {
+    if (await motionRequest) {
       motionHandler = handleDeviceMotion;
       window.addEventListener('devicemotion', motionHandler);
     }
@@ -536,10 +464,6 @@ async function toggleCamera() {
   if (cameraBusy) return;
   if (cameraOn) {
     stopCamera();
-    return;
-  }
-  if (!cameraPermissionReady) {
-    await requestDevicePermissions();
     return;
   }
   await startCamera();
