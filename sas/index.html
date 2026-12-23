@@ -232,6 +232,8 @@ const cameraFrameCtx = cameraFrame.getContext('2d');
 let cameraStream = null;
 let cameraOn = false;
 let cameraBusy = false;
+let cameraPermissionReady = false;
+let motionPermissionReady = false;
 let cameraCalibrated = false;
 let previousGravity = null;
 let motionHandler = null;
@@ -393,7 +395,7 @@ function handleDeviceMotion(event) {
     Number.isFinite(acceleration.x) &&
     Number.isFinite(acceleration.y) &&
     Number.isFinite(acceleration.z) &&
-    Math.hypot(acceleration.x, acceleration.y, acceleration.z) >= 2.4
+    Math.hypot(acceleration.x, acceleration.y, acceleration.z) >= 6.0
   ) {
     cameraCalibrated = true;
     return;
@@ -405,7 +407,7 @@ function handleDeviceMotion(event) {
     Number.isFinite(rotation.alpha) &&
     Number.isFinite(rotation.beta) &&
     Number.isFinite(rotation.gamma) &&
-    Math.hypot(rotation.alpha, rotation.beta, rotation.gamma) >= 75
+    Math.hypot(rotation.alpha, rotation.beta, rotation.gamma) >= 190
   ) {
     cameraCalibrated = true;
     return;
@@ -419,29 +421,21 @@ function handleDeviceMotion(event) {
     Number.isFinite(gravity.z)
   ) {
     const currentGravity = { x: gravity.x, y: gravity.y, z: gravity.z };
-
     if (previousGravity) {
       const change = Math.hypot(
         currentGravity.x - previousGravity.x,
         currentGravity.y - previousGravity.y,
         currentGravity.z - previousGravity.z
       );
-
-      if (change >= 2.5) cameraCalibrated = true;
+      if (change >= 5.5) cameraCalibrated = true;
     }
-
     previousGravity = currentGravity;
   }
 }
 
-/* Ask for only the permissions this prototype actually uses. */
 function requestMotionAccess() {
   if (typeof DeviceMotionEvent === 'undefined') return Promise.resolve(false);
-
-  if (typeof DeviceMotionEvent.requestPermission !== 'function') {
-    return Promise.resolve(true);
-  }
-
+  if (typeof DeviceMotionEvent.requestPermission !== 'function') return Promise.resolve(true);
   try {
     return DeviceMotionEvent.requestPermission()
       .then(result => result === 'granted')
@@ -455,7 +449,6 @@ function requestCameraAccess() {
   if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
     return Promise.reject(new Error('Camera access is unavailable'));
   }
-
   return navigator.mediaDevices.getUserMedia({
     video: { facingMode: { ideal: 'environment' } },
     audio: false
@@ -467,12 +460,10 @@ function stopCamera() {
     window.removeEventListener('devicemotion', motionHandler);
     motionHandler = null;
   }
-
   if (cameraStream) {
     cameraStream.getTracks().forEach(track => track.stop());
     cameraStream = null;
   }
-
   cameraVideo.srcObject = null;
   cameraOn = false;
   cameraCalibrated = false;
@@ -480,26 +471,43 @@ function stopCamera() {
 }
 
 /*
-  Both permission requests are started directly from the button tap.
-  If access is denied or unsupported, the device screen stays silent.
+  First press requests permissions only. The temporary camera stream is
+  stopped immediately after permission is granted. It never starts the
+  visible camera feed. A separate press is required to start the camera.
 */
-async function startCamera() {
+async function requestDevicePermissions() {
   if (cameraBusy) return;
   cameraBusy = true;
-
-  let requestedStream = null;
+  let temporaryStream = null;
 
   try {
     const motionRequest = requestMotionAccess();
-    const cameraRequest = requestCameraAccess();
-    const [motionResult, cameraResult] = await Promise.allSettled([
-      motionRequest,
-      cameraRequest
-    ]);
+    temporaryStream = await requestCameraAccess();
+    if (!temporaryStream || temporaryStream.getVideoTracks().length === 0) {
+      temporaryStream?.getTracks().forEach(track => track.stop());
+      return;
+    }
 
-    if (cameraResult.status !== 'fulfilled') return;
+    const motionGranted = await motionRequest;
+    temporaryStream.getTracks().forEach(track => track.stop());
+    temporaryStream = null;
+    cameraPermissionReady = true;
+    motionPermissionReady = motionGranted;
+  } catch {
+    if (temporaryStream) temporaryStream.getTracks().forEach(track => track.stop());
+  } finally {
+    cameraBusy = false;
+  }
+}
 
-    requestedStream = cameraResult.value;
+/* A separate button press starts the camera after permission approval. */
+async function startCamera() {
+  if (cameraBusy || !cameraPermissionReady) return;
+  cameraBusy = true;
+  let requestedStream = null;
+
+  try {
+    requestedStream = await requestCameraAccess();
     if (!requestedStream || requestedStream.getVideoTracks().length === 0) {
       requestedStream?.getTracks().forEach(track => track.stop());
       return;
@@ -508,13 +516,11 @@ async function startCamera() {
     cameraStream = requestedStream;
     cameraVideo.srcObject = cameraStream;
     await cameraVideo.play();
-
     cameraCalibrated = false;
     previousGravity = null;
     cameraOn = true;
 
-    const motionGranted = motionResult.status === 'fulfilled' && motionResult.value;
-    if (motionGranted) {
+    if (motionPermissionReady) {
       motionHandler = handleDeviceMotion;
       window.addEventListener('devicemotion', motionHandler);
     }
@@ -528,12 +534,14 @@ async function startCamera() {
 
 async function toggleCamera() {
   if (cameraBusy) return;
-
   if (cameraOn) {
     stopCamera();
     return;
   }
-
+  if (!cameraPermissionReady) {
+    await requestDevicePermissions();
+    return;
+  }
   await startCamera();
 }
 
