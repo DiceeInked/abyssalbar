@@ -232,7 +232,7 @@ const cameraFrameCtx = cameraFrame.getContext('2d');
 let cameraStream = null;
 let cameraOn = false;
 let cameraBusy = false;
-let cameraCalibrated = false;
+let lastShakeAt = null;
 let previousGravity = null;
 let motionHandler = null;
 
@@ -240,13 +240,11 @@ let motionHandler = null;
 function drawCameraFrame() {
   const W = cameraFrame.width;
   const H = cameraFrame.height;
-
   cameraFrameCtx.clearRect(0, 0, W, H);
   cameraFrameCtx.save();
   cameraFrameCtx.filter = 'grayscale(1) contrast(1.55) brightness(.76)';
   cameraFrameCtx.drawImage(cameraVideo, 0, 0, W, H);
   cameraFrameCtx.restore();
-
   cameraFrameCtx.save();
   cameraFrameCtx.globalCompositeOperation = 'multiply';
   cameraFrameCtx.fillStyle = '#70ff9a';
@@ -254,35 +252,39 @@ function drawCameraFrame() {
   cameraFrameCtx.restore();
 }
 
-/* Keep the initial image almost unreadable with displaced scan slices and static. */
-function drawCameraGlitch() {
+/* A strength of 0 is clean; 1 is the full original glitch. */
+function drawCameraGlitch(strength) {
   const W = cameraFrame.width;
   const H = cameraFrame.height;
+  if (strength <= 0) return;
 
+  sg.globalAlpha = .92 * strength;
   sg.fillStyle = '#010704';
   sg.fillRect(0, 0, W, H);
 
   for (let y = 0; y < H; y += 5) {
     const sliceHeight = 3 + Math.random() * 9;
-    if (Math.random() < .16) continue;
-
-    const sourceY = clamp(y + (Math.random() - .5) * 40, 0, H - sliceHeight);
-    const horizontalShift = (Math.random() - .5) * W * .96;
+    if (Math.random() < .16 * strength) continue;
+    const sourceY = clamp(y + (Math.random() - .5) * 40 * strength, 0, H - sliceHeight);
+    const horizontalShift = (Math.random() - .5) * W * .96 * strength;
+    sg.globalAlpha = strength;
     sg.drawImage(cameraFrame, 0, sourceY, W, sliceHeight,
       horizontalShift, y, W, sliceHeight);
   }
 
-  for (let i = 0; i < 190; i++) {
-    sg.globalAlpha = .08 + Math.random() * .32;
+  const noiseCount = Math.round(190 * strength);
+  for (let i = 0; i < noiseCount; i++) {
+    sg.globalAlpha = (.08 + Math.random() * .32) * strength;
     sg.fillStyle = Math.random() < .5 ? '#caffd9' : '#001b09';
     sg.fillRect(Math.random() * W, Math.random() * H,
       2 + Math.random() * 30, 1 + Math.random() * 8);
   }
 
-  for (let i = 0; i < 7; i++) {
+  const tearCount = Math.ceil(7 * strength);
+  for (let i = 0; i < tearCount; i++) {
     const y = Math.random() * H;
     const height = 2 + Math.random() * 12;
-    sg.globalAlpha = .25 + Math.random() * .5;
+    sg.globalAlpha = (.25 + Math.random() * .5) * strength;
     sg.fillStyle = Math.random() < .5 ? '#caffd9' : '#001b09';
     sg.fillRect(0, y, W, height);
   }
@@ -311,8 +313,10 @@ function drawCRT(t) {
 
   if (cameraOn && cameraVideo.readyState >= 2) {
     drawCameraFrame();
-    if (cameraCalibrated) sg.drawImage(cameraFrame, 0, 0);
-    else drawCameraGlitch();
+    const glitchStrength = lastShakeAt === null
+      ? 1
+      : Math.min(1, (performance.now() - lastShakeAt) / 60000);
+    if (glitchStrength > 0) drawCameraGlitch(glitchStrength);
     drawScanlines();
     sg.restore();
     return;
@@ -358,21 +362,23 @@ function drawCRT(t) {
   sg.restore();
 }
 
-/* Detect a decisive movement, not tiny sensor noise. */
+/* A deliberately strong shake resets the 60-second glitch cycle. */
 function handleDeviceMotion(event) {
-  if (!cameraOn || cameraCalibrated) return;
+  if (!cameraOn) return;
   const acceleration = event.acceleration;
   if (acceleration && Number.isFinite(acceleration.x) &&
       Number.isFinite(acceleration.y) && Number.isFinite(acceleration.z) &&
-      Math.hypot(acceleration.x, acceleration.y, acceleration.z) >= 6.0) {
-    cameraCalibrated = true;
+      Math.hypot(acceleration.x, acceleration.y, acceleration.z) >= 12.0) {
+    lastShakeAt = performance.now();
+    previousGravity = null;
     return;
   }
   const rotation = event.rotationRate;
   if (rotation && Number.isFinite(rotation.alpha) &&
       Number.isFinite(rotation.beta) && Number.isFinite(rotation.gamma) &&
-      Math.hypot(rotation.alpha, rotation.beta, rotation.gamma) >= 190) {
-    cameraCalibrated = true;
+      Math.hypot(rotation.alpha, rotation.beta, rotation.gamma) >= 360) {
+    lastShakeAt = performance.now();
+    previousGravity = null;
     return;
   }
   const gravity = event.accelerationIncludingGravity;
@@ -385,7 +391,11 @@ function handleDeviceMotion(event) {
         currentGravity.y - previousGravity.y,
         currentGravity.z - previousGravity.z
       );
-      if (change >= 5.5) cameraCalibrated = true;
+      if (change >= 10.5) {
+        lastShakeAt = performance.now();
+        previousGravity = null;
+        return;
+      }
     }
     previousGravity = currentGravity;
   }
@@ -414,7 +424,7 @@ function stopCamera() {
   }
   cameraVideo.srcObject = null;
   cameraOn = false;
-  cameraCalibrated = false;
+  lastShakeAt = null;
   previousGravity = null;
 }
 
@@ -423,15 +433,12 @@ async function startCamera() {
   if (cameraBusy) return;
   cameraBusy = true;
   let requestedStream = null;
-
   try {
-    // Both permission requests begin directly from the button interaction.
     const motionRequest = requestMotionAccess();
     if (!navigator.mediaDevices ||
         typeof navigator.mediaDevices.getUserMedia !== 'function') {
       throw new Error('Camera access is unavailable');
     }
-
     requestedStream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' } },
       audio: false
@@ -440,14 +447,12 @@ async function startCamera() {
       requestedStream?.getTracks().forEach(track => track.stop());
       return;
     }
-
     cameraStream = requestedStream;
     cameraVideo.srcObject = cameraStream;
     await cameraVideo.play();
-    cameraCalibrated = false;
+    lastShakeAt = null;
     previousGravity = null;
     cameraOn = true;
-
     if (await motionRequest) {
       motionHandler = handleDeviceMotion;
       window.addEventListener('devicemotion', motionHandler);
