@@ -8,19 +8,10 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#777;font:13px -apple-system,sans-serif}
 canvas{display:block;touch-action:none}
 p{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 24px);margin:0;text-align:center;pointer-events:none}
-#trace-control{position:fixed;z-index:5;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);display:none;align-items:center;gap:12px;width:min(380px,calc(100vw - 32px));box-sizing:border-box;padding:11px 14px;border:1px solid #6dffa566;border-radius:9px;background:#03120de8;color:#baffd0;font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:auto}
-#trace-control label{white-space:nowrap}
-#trace-speed{flex:1;min-width:0;margin:0;accent-color:#6dffa5;touch-action:pan-x}
-#trace-value{min-width:42px;text-align:right;color:#6dffa5;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
 <p id="hint">Drag to turn it. Tap the screen side.</p>
-<div id="trace-control">
-  <label for="trace-speed">TRACE SPEED</label>
-  <input id="trace-speed" type="range" min="0.25" max="3" step="0.25" value="1" aria-label="Oscilloscope trace speed">
-  <output id="trace-value" for="trace-speed">1.00×</output>
-</div>
 <div id="scene" style="position:fixed;inset:0;display:none;background:#17133a;color:#b9b3ee;align-items:center;justify-content:center;text-align:center;font:16px ui-monospace,Menlo,monospace;line-height:2">THE REALM<br>Game coming soon</div>
 <canvas id="fx" style="position:fixed;left:0;top:0;width:100%;height:100%;display:none;pointer-events:none"></canvas>
 <script>
@@ -188,7 +179,7 @@ function drawCRT(t){
   sg.fillStyle='#010402';sg.fillRect(0,0,W,H);
 
   if(cameraOn&&cameraVideo.readyState>=2){
-    drawOscilloscopeFrame();
+    drawCameraFrame();
     sg.globalAlpha=1;
     sg.drawImage(cameraFrame,0,0,W,H);
     const glitchStrength=lastShakeAt===null?1:Math.min(1,(performance.now()-lastShakeAt)/60000);
@@ -220,103 +211,29 @@ function drawCRT(t){
 }
 const screen=plane(1.7,.84,.475,sc,O);screen.hidden=true;
 
-// ---- live camera and oscilloscope processing ----
+// ---- live monochrome camera processing ----
 const cameraVideo=document.createElement('video');
 cameraVideo.autoplay=true;cameraVideo.muted=true;cameraVideo.playsInline=true;
 cameraVideo.setAttribute('playsinline','');
-const TRACE_W=192,TRACE_H=95;
-const sampleCanvas=canvas(TRACE_W,TRACE_H);
-const sampleCtx=sampleCanvas.getContext('2d',{willReadFrequently:true});
-const traceCanvas=canvas(512,253);
-const traceCtx=traceCanvas.getContext('2d');
 const cameraFrame=canvas(512,253);
 const cameraFrameCtx=cameraFrame.getContext('2d');
-const traceControl=document.getElementById('trace-control');
-const traceSpeedInput=document.getElementById('trace-speed');
-const traceValue=document.getElementById('trace-value');
 let cameraStream=null,cameraOn=false,cameraBusy=false,cameraRequestToken=0;
 let lastShakeAt=null,previousGravity=null,motionHandler=null;
-let traceSpeed=1,traceCursor=0,scopeFrameAt=0,scopePrimed=false;
-const scopeGray=new Uint8Array(TRACE_W*TRACE_H),scopeEdges=new Uint8Array(TRACE_W*TRACE_H);
 
-traceSpeedInput.addEventListener('input',()=>{
-  traceSpeed=Number(traceSpeedInput.value)||1;
-  traceValue.value=traceSpeed.toFixed(2)+'×';
-  traceValue.textContent=traceValue.value;
-});
-
-function traceColumn(edges,x){
-  const scaleX=cameraFrame.width/TRACE_W,scaleY=cameraFrame.height/TRACE_H;
-  traceCtx.fillStyle='#6dffa5';
-  for(let y=1;y<TRACE_H-1;y++){
-    if(edges[y*TRACE_W+x]){
-      traceCtx.fillRect(Math.round(x*scaleX),Math.round(y*scaleY),Math.ceil(scaleX),Math.ceil(scaleY));
-    }
-  }
-}
-
-function drawOscilloscopeFrame(){
-  const now=performance.now();
-  const dt=scopeFrameAt?Math.min(.05,(now-scopeFrameAt)/1000):0;
-  scopeFrameAt=now;
-  const vw=cameraVideo.videoWidth||640,vh=cameraVideo.videoHeight||480;
-  const targetAspect=TRACE_W/TRACE_H;
+function drawCameraFrame(){
+  const W=512,H=253,vw=cameraVideo.videoWidth||640,vh=cameraVideo.videoHeight||480;
+  const targetAspect=W/H;
   let sx=0,sy=0,sw=vw,sh=vh;
   if(vw/vh>targetAspect){sw=vh*targetAspect;sx=(vw-sw)/2}
   else{sh=vw/targetAspect;sy=(vh-sh)/2}
-
-  sampleCtx.save();
-  sampleCtx.clearRect(0,0,TRACE_W,TRACE_H);
-  sampleCtx.filter='grayscale(1) contrast(1.8) brightness(.88)';
-  sampleCtx.drawImage(cameraVideo,sx,sy,sw,sh,0,0,TRACE_W,TRACE_H);
-  sampleCtx.restore();
-
-  const pixels=sampleCtx.getImageData(0,0,TRACE_W,TRACE_H).data;
-  const gray=scopeGray;
-  for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=pixels[j];
-  const edges=scopeEdges;edges.fill(0);
-  for(let y=1;y<TRACE_H-1;y++){
-    for(let x=1;x<TRACE_W-1;x++){
-      const i=y*TRACE_W+x;
-      const tl=gray[i-TRACE_W-1],tc=gray[i-TRACE_W],tr=gray[i-TRACE_W+1];
-      const ml=gray[i-1],mr=gray[i+1];
-      const bl=gray[i+TRACE_W-1],bc=gray[i+TRACE_W],br=gray[i+TRACE_W+1];
-      const gx=-tl+tr-2*ml+2*mr-bl+br;
-      const gy=-tl-2*tc-tr+bl+2*bc+br;
-      if(Math.abs(gx)+Math.abs(gy)>270)edges[i]=1;
-    }
-  }
-
-  if(calm){
-    traceCtx.clearRect(0,0,512,253);
-    for(let x=1;x<TRACE_W-1;x++)traceColumn(edges,x);
-  }else{
-    traceCtx.globalCompositeOperation='destination-out';
-    traceCtx.fillStyle='rgba(0,0,0,0.0008)';
-    traceCtx.fillRect(0,0,512,253);
-    traceCtx.globalCompositeOperation='source-over';
-    if(!scopePrimed){traceColumn(edges,0);scopePrimed=true}
-    const next=traceCursor+dt*40*traceSpeed;
-    for(let x=Math.floor(traceCursor)+1;x<=Math.floor(next);x++)traceColumn(edges,x%TRACE_W);
-    traceCursor=next%TRACE_W;
-  }
-
-  cameraFrameCtx.clearRect(0,0,512,253);
-  const bg=cameraFrameCtx.createLinearGradient(0,0,0,253);
-  bg.addColorStop(0,'#03170c');bg.addColorStop(.5,'#020d08');bg.addColorStop(1,'#010503');
-  cameraFrameCtx.fillStyle=bg;cameraFrameCtx.fillRect(0,0,512,253);
+  cameraFrameCtx.clearRect(0,0,W,H);
   cameraFrameCtx.save();
-  cameraFrameCtx.shadowColor='#6dffa5';cameraFrameCtx.shadowBlur=9;
-  cameraFrameCtx.drawImage(traceCanvas,0,0);
+  cameraFrameCtx.filter='grayscale(1)';
+  cameraFrameCtx.drawImage(cameraVideo,sx,sy,sw,sh,0,0,W,H);
   cameraFrameCtx.restore();
-  if(!calm){
-    const beamX=(traceCursor/TRACE_W)*512;
-    const beam=cameraFrameCtx.createLinearGradient(beamX-9,0,beamX+9,0);
-    beam.addColorStop(0,'#6dffa500');beam.addColorStop(.5,'#baffd080');beam.addColorStop(1,'#6dffa500');
-    cameraFrameCtx.fillStyle=beam;cameraFrameCtx.fillRect(beamX-9,0,18,253);
-    cameraFrameCtx.fillStyle='#d9ffe5';cameraFrameCtx.shadowColor='#6dffa5';cameraFrameCtx.shadowBlur=14;
-    cameraFrameCtx.fillRect(beamX-1,0,2,253);cameraFrameCtx.shadowBlur=0;
-  }
+  // A restrained phosphor tint keeps the image monochrome while matching the CRT.
+  cameraFrameCtx.fillStyle='rgba(75,255,125,0.16)';
+  cameraFrameCtx.fillRect(0,0,W,H);
 }
 
 function drawCameraGlitch(strength){
@@ -393,7 +310,7 @@ function stopCamera(){
   }
   cameraVideo.pause();cameraVideo.srcObject=null;
   cameraOn=false;cameraBusy=false;lastShakeAt=null;previousGravity=null;scopeFrameAt=0;
-  traceControl.style.display='none';
+  
 }
 
 async function startCamera(){
@@ -423,10 +340,9 @@ async function startCamera(){
       requestedStream.getTracks().forEach(track=>track.stop());
       return;
     }
-    traceCtx.clearRect(0,0,512,253);
     cameraFrameCtx.clearRect(0,0,512,253);
-    traceCursor=0;scopeFrameAt=0;scopePrimed=false;lastShakeAt=null;previousGravity=null;
-    cameraOn=true;traceControl.style.display='flex';
+    lastShakeAt=null;previousGravity=null;
+    cameraOn=true;
     document.getElementById('hint').textContent='';
     const track=cameraStream.getVideoTracks()[0];
     track.addEventListener('ended',()=>{
@@ -441,7 +357,7 @@ async function startCamera(){
     if(requestedStream)requestedStream.getTracks().forEach(track=>track.stop());
     if(requestToken!==cameraRequestToken)return;
     cameraStream=null;cameraVideo.pause();cameraVideo.srcObject=null;cameraOn=false;
-    traceControl.style.display='none';
+    
     const message=error&&error.name==='NotAllowedError'
       ?'Camera permission was not granted.'
       :error&&error.name==='NotFoundError'
