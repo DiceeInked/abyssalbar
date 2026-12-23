@@ -12,6 +12,8 @@ p{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 24px);
 </head>
 <body>
 <p id="hint">Drag to turn it. Tap the screen side.</p>
+<div id="scene" style="position:fixed;inset:0;display:none;background:#17133a;color:#b9b3ee;align-items:center;justify-content:center;text-align:center;font:16px ui-monospace,Menlo,monospace;line-height:2">THE REALM<br>Game coming soon</div>
+<canvas id="fx" style="position:fixed;left:0;top:0;width:100%;height:100%;display:none;pointer-events:none"></canvas>
 <script>
 'use strict';
 const cv=document.createElement('canvas');document.body.appendChild(cv);
@@ -219,7 +221,7 @@ function zoomIn(){
   document.getElementById('hint').textContent='';
 }
 cv.onpointerdown=e=>{
-  if(pid!==null)return;
+  if(pid!==null||go)return;
   pid=e.pointerId;cv.setPointerCapture(pid);
   const x=e.clientX,y=e.clientY;start=prev=[x,y];moved=0;action=null;
   if(!zooming){action='turn';vy=vp=0;return}
@@ -228,6 +230,7 @@ cv.onpointerdown=e=>{
   if(wp<1&&dist(wheelPos,.15,56,56)<1){action='wheel';grabP=wp;return}
   let best=1;
   for(const b of buttons){if(b.bay&&open<1)continue;const d=dist(b.p,b.z,b.rx||31,b.ry||44);if(d<best){best=d;action=b}}
+  if(action&&action.p===redPos)go=performance.now();
   if(action){action.held=true;action.until=performance.now()+130}
 };
 cv.onpointermove=e=>{
@@ -257,6 +260,27 @@ function size(){
 }
 addEventListener('resize',size);size();
 let then=performance.now();
+// red button: the screen glitches, then everything, then the game scene
+let go=0;
+const fx=document.getElementById('fx'),fg=fx.getContext('2d');
+function glitch(ctx,src,k,now,colors){
+  let n=Math.floor(now/80)*7919+1;const r=()=>(n=(n*48271)%2147483647)/2147483647;
+  const W=src.width,H=src.height;
+  for(let i=0;i<k*16;i++){const y=r()*H,h=H*(.01+r()*.09);ctx.drawImage(src,0,y,W,h,(r()-.5)*W*.5*k,y,W,h)}
+  for(let i=0;i<k*k*22;i++){ctx.fillStyle=colors[Math.floor(r()*colors.length)];ctx.fillRect(r()*W-W*.1,r()*H,W*(.05+r()*.4),H*(.004+r()*.035))}
+}
+function transition(now){
+  const t=(now-go)/1000,k=clamp((t-1.3)/1.7,0,1);
+  if(calm?t>1:t>3.3){ // arrive
+    cv.style.display=fx.style.display='none';document.getElementById('scene').style.display='flex';return true;
+  }
+  if(calm||!k)return false;
+  if(fx.width!==cv.width||fx.height!==cv.height){fx.width=cv.width;fx.height=cv.height}
+  fx.style.display='block';fg.drawImage(cv,0,0);
+  glitch(fg,cv,k,now,['#6dffa5aa','#000000ee','#8d6bffaa','#2b1d6baa']);
+  if(t>3){fg.fillStyle=`rgba(0,0,0,${clamp((t-3)/.25,0,1)})`;fg.fillRect(0,0,fx.width,fx.height)}
+  return false;
+}
 function frame(){
   const now=performance.now(),dt=Math.min(.05,(now-then)/1000);then=now;
   if(zooming)z=Math.min(1,z+dt/.7);
@@ -274,7 +298,11 @@ function frame(){
   lidPos[1]=CY-(Y1-Y0+.04)*ease((open-.2)/.8); // then slides down
   for(const m of bay)m.hidden=wp<1;   // nothing dark behind the closed lid to show at its edges
   if(open>0)drawScopes(now/1000);
-  if(onAt){drawCRT((now-onAt)/1000);upload(screen)}
+  if(onAt){
+    drawCRT((now-onAt)/1000);
+    if(go&&!calm)glitch(sg,sc,clamp((now-go)/1300,.15,1),now,['#6dffa5','#000','#1d5a33','#d4ffe2aa']);
+    upload(screen);
+  }
   gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.uniform2f(uRot,rx,ry);gl.uniform3fv(uCam,cam);gl.uniform1f(uAsp,aspect);
   for(const m of list){
@@ -284,6 +312,7 @@ function frame(){
     if(m.t)gl.bindTexture(gl.TEXTURE_2D,m.t);
     gl.drawArrays(gl.TRIANGLES,0,m.n);
   }
+  if(go&&transition(now))return;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
