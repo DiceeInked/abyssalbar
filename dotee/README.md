@@ -1,32 +1,51 @@
-# DOTEE Movement 0.4
+# DOTEE — Spatial Audio Foundation
 
-A visual prototype of DOTEE's dot-grid movement and local identity controls.
+A lightweight, mobile-first spatial dot-grid prototype. The current interface focuses on movement and identity while the next product milestone is the real-time audio communication system.
 
-## Included
-- White background with an evenly spaced, light-gray dot grid.
-- Local dot starts centered and is four times the radius of ordinary grid dots.
+## Current prototype
+
+- White full-screen canvas with a regular light-gray dot grid.
+- A local participant position, initially centered.
+- The local dot is four times the ordinary dot radius.
 - A bottom identity panel with a live dot preview and up to three alphanumeric initials.
-- Tapping the dot preview opens the device's native color picker.
-- Initials appear in bold white text, centered with a small inset from the dot's edge.
-- Dragging pans the grid while the nearest grid point becomes the temporary selection.
-- The selected dot smoothly fades from the user's chosen color toward gray while dragging, then fades back to its chosen color on release.
-- Camera movement is smoothed during dragging and eased when settling on the selected point.
-- Responsive canvas rendering for mobile screens.
+- The native device color picker changes the local dot color.
+- Dragging pans the grid; the nearest grid point to screen center becomes the temporary selection.
+- The selected dot grows while remaining gray during dragging.
+- Releasing commits the selected grid point and smoothly recenters the camera.
+- Responsive canvas rendering with device-pixel-ratio capped at 2.
+- Pointer cancellation and lost pointer capture are handled.
 
-## Intentionally not included
-- The Sun/public room.
-- Participants or multiplayer.
-- Microphone access, audio, or WebRTC.
-- Accounts or cloud persistence.
-- Normal-world proximity audio.
+## Deliberately parked
 
-## Implementation notes
-- Grid spacing: 48 CSS pixels.
-- Ordinary dot radius: 5.4 CSS pixels.
-- Selected dot radius: four times the ordinary dot radius.
-- Canvas rendering is device-pixel-ratio aware and capped at 2× for performance.
-- Color transition duration: 190 ms.
-- Camera drag-follow uses interpolation; release recentering uses an eased animation.
+The Sun is removed from the current interface and renderer. It is not part of the active prototype or current implementation milestone. Its former public-room concept is preserved in the documentation as a deferred future direction, not deleted from project history.
 
-## Testing status
-The JavaScript can be syntax-checked independently, but this does not prove browser rendering or iPhone Safari behavior. Test the deployed page on an iPhone, especially dragging, release settling, and opening the native color picker.
+## Audio-first product direction
+
+The next major development focus is real-time spatial voice communication in the normal grid world:
+
+- Real participants with synchronized positions.
+- Live microphone audio between participants.
+- Unconnected voice is audible at 50% when distance is 16 world units or less.
+- Unconnected voice is inaudible beyond 16 units.
+- Mutual connections are intended to improve connected participants' audio experience; the exact beyond-range rule and overlapping-connection mix still require confirmation.
+- Multiple simultaneous connections must be supported.
+- No video calling is currently specified.
+
+WebRTC is the leading browser technology candidate, but the signaling/room service and deployment architecture are not yet selected. Do not add a backend provider, database, or paid service without explicit approval.
+
+## Architecture constraints
+
+- Current approved project tools: GitHub and Vercel.
+- Keep the front end compatible with iPhone Safari.
+- Do not treat Vercel's ordinary serverless functions as a persistent WebSocket/signaling server.
+- Evaluate signaling options before committing to an architecture.
+- Keep microphone permission, mute state, connection state, and network failure handling explicit and testable.
+- Do not request microphone permission on page load; permission should follow a clear user action.
+
+## Development
+
+See the repository-root `AGENTS.md` for the required development workflow, testing gates, and completion criteria.
+
+## Verification status
+
+The source has previously passed a JavaScript syntax compilation check. That does not prove browser behavior, WebRTC connectivity, audio quality, or iPhone Safari compatibility. Those must be tested in a real browser/device before being described as working.
