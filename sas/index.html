@@ -98,13 +98,14 @@ slab(2.44,3.64,.54,-.395,.395,.12,SHELL,O,[-HX,HX,Y0,Y1]);
 }
 slab(1.93,1.05,.16,.355,.445,.025,TRIM,O);
 slab(1.744,.884,.1,.41,.472,.012,0x07080a,O);
-const lidPos=[0,CY,0];
-{ // a single flat face, so no edge shows while it is closed
-  const a=[],x=HX+.004,y=(Y1-Y0)/2+.004;fan(a,outline(2*x,2*y,.164),.396);mesh(a,rgb(SHELL),lidPos);
-}
-const name=canvas(1024,96),nx=name.getContext('2d');
-nx.fillStyle='#2a2a2e';nx.textAlign='center';nx.textBaseline='middle';nx.font='700 68px ui-monospace,Menlo,monospace';nx.fillText('CRAZY CAT CREATIONS',512,48,1000);
-plane(1.76,.165,.398,name,lidPos);
+// Recessed square display; the lower controls sit in front of it.
+const screenPos=[0,CY,0];
+slab(.92,.92,.075,.18,.225,.025,0x35353c,screenPos);
+const display=canvas(512,512),displayCtx=display.getContext('2d');
+displayCtx.fillStyle='#06190d';displayCtx.fillRect(0,0,512,512);
+displayCtx.strokeStyle='#17452a';displayCtx.lineWidth=5;displayCtx.strokeRect(18,18,476,476);
+displayCtx.fillStyle='#0b2817';displayCtx.fillRect(32,32,448,448);
+plane(.84,.84,.229,display,screenPos);
 const caps=[[-.75,ORANGE],[-.25,BLACK],[.25,BLACK],[.75,BLACK]].map(([x,c])=>{
   disc(.215,.36,.46,TRIM,[x,-1.2,0]);const pos=[x,-1.2,0];disc(.165,.35,.55,c,pos);return pos;
 });
@@ -458,8 +459,7 @@ function frame(){
   if(action!=='wheel'&&wp<1){wp-=wp*Math.min(1,dt*12);if(wp<.002)wp=0}
   wheelPos[1]=.55-wp*1.6;spin.a=-wp*1.6/.36;
   if(wp===1)open=Math.min(1,open+dt/1.1);
-  lidPos[2]=-.05*ease(open/.2);              // sinks a little
-  lidPos[1]=CY-(Y1-Y0+.04)*ease((open-.2)/.8); // then slides down
+  screenPos[1]=CY-((Y1-Y0)/2)*ease(open); // slides down half its height, behind the buttons
   for(const m of bay)m.hidden=wp<1;   // nothing dark behind the closed lid to show at its edges
   if(open>0)drawScopes(now/1000);
   if(onAt){
