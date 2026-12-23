@@ -252,16 +252,14 @@ function drawCameraFrame() {
   cameraFrameCtx.restore();
 }
 
-/* A strength of 0 is clean; 1 is the full original glitch. */
+/* A strength of 0 is clean; 1 is the full original glitch.
+   Keep the camera image visible underneath at every strength. */
 function drawCameraGlitch(strength) {
   const W = cameraFrame.width;
   const H = cameraFrame.height;
   if (strength <= 0) return;
 
-  sg.globalAlpha = .92 * strength;
-  sg.fillStyle = '#010704';
-  sg.fillRect(0, 0, W, H);
-
+  // Distortion is layered over the live image. Never fade the camera itself.
   for (let y = 0; y < H; y += 5) {
     const sliceHeight = 3 + Math.random() * 9;
     if (Math.random() < .16 * strength) continue;
