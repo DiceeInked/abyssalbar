@@ -237,6 +237,7 @@ const traceValue=document.getElementById('trace-value');
 let cameraStream=null,cameraOn=false,cameraBusy=false;
 let lastShakeAt=null,previousGravity=null,motionHandler=null;
 let traceSpeed=1,traceCursor=0,scopeFrameAt=0,scopePrimed=false;
+const scopeGray=new Uint8Array(TRACE_W*TRACE_H),scopeEdges=new Uint8Array(TRACE_W*TRACE_H);
 
 traceSpeedInput.addEventListener('input',()=>{
   traceSpeed=Number(traceSpeedInput.value)||1;
@@ -271,9 +272,9 @@ function drawOscilloscopeFrame(){
   sampleCtx.restore();
 
   const pixels=sampleCtx.getImageData(0,0,TRACE_W,TRACE_H).data;
-  const gray=new Uint8Array(TRACE_W*TRACE_H);
+  const gray=scopeGray;
   for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=pixels[j];
-  const edges=new Uint8Array(TRACE_W*TRACE_H);
+  const edges=scopeEdges;edges.fill(0);
   for(let y=1;y<TRACE_H-1;y++){
     for(let x=1;x<TRACE_W-1;x++){
       const i=y*TRACE_W+x;
@@ -296,7 +297,7 @@ function drawOscilloscopeFrame(){
     traceCtx.globalCompositeOperation='source-over';
     if(!scopePrimed){traceColumn(edges,0);scopePrimed=true}
     const next=traceCursor+dt*40*traceSpeed;
-    for(let x=Math.floor(traceCursor);x<Math.floor(next);x++)traceColumn(edges,x%TRACE_W);
+    for(let x=Math.floor(traceCursor)+1;x<=Math.floor(next);x++)traceColumn(edges,x%TRACE_W);
     traceCursor=next%TRACE_W;
   }
 
