@@ -211,7 +211,7 @@ function drawCRT(t){
 }
 const screen=plane(1.7,.84,.475,sc,O);screen.hidden=true;
 
-// ---- live monochrome camera processing ----
+// ---- live color camera processing ----
 const cameraVideo=document.createElement('video');
 cameraVideo.autoplay=true;cameraVideo.muted=true;cameraVideo.playsInline=true;
 cameraVideo.setAttribute('playsinline','');
@@ -227,13 +227,8 @@ function drawCameraFrame(){
   if(vw/vh>targetAspect){sw=vh*targetAspect;sx=(vw-sw)/2}
   else{sh=vw/targetAspect;sy=(vh-sh)/2}
   cameraFrameCtx.clearRect(0,0,W,H);
-  cameraFrameCtx.save();
-  cameraFrameCtx.filter='grayscale(1)';
+  // Keep the camera in natural color; the CRT treatment is applied separately.
   cameraFrameCtx.drawImage(cameraVideo,sx,sy,sw,sh,0,0,W,H);
-  cameraFrameCtx.restore();
-  // A restrained phosphor tint keeps the image monochrome while matching the CRT.
-  cameraFrameCtx.fillStyle='rgba(75,255,125,0.16)';
-  cameraFrameCtx.fillRect(0,0,W,H);
 }
 
 function drawCameraGlitch(strength){
