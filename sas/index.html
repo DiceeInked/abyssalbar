@@ -25,6 +25,9 @@ p{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 24px);
   06. Pointer and keyboard controls
   07. Viewport sizing and render loop
 */
+/* ============================================================
+   01. WEBGL SETUP AND SHADERS
+============================================================ */
 const cv=document.createElement('canvas');document.body.appendChild(cv);
 cv.tabIndex=0;cv.setAttribute('aria-label','Device. Drag to turn it, tap the screen side to open.');
 const gl=cv.getContext('webgl',{antialias:true,alpha:false});
@@ -44,6 +47,9 @@ gl.enableVertexAttribArray(aP);gl.enableVertexAttribArray(aU);
 gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
 gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
 
+/* ============================================================
+   02. GEOMETRY, DRAWING AND TEXTURE HELPERS
+============================================================ */
 const list=[],still={a:0};
 const rgb=(h,k=1)=>[(h>>16&255)*k/255,(h>>8&255)*k/255,(h&255)*k/255];
 function mesh(data,color,pos,extra){
@@ -145,6 +151,9 @@ for(const x of [-.85,.85])for(const y of [-1.42,1.42])disc(.075,-.42,-.39,0x7773
 // Hidden bay components
 disc(.22,FLOOR,.2,TRIM,[-.55,CY,0]);
 const redPos=[-.55,CY,0];disc(.17,.19,.29,0xd62828,redPos);
+/* ============================================================
+   04. BAY DISPLAYS AND THEIR ANIMATIONS
+============================================================ */
 const scopes=[.07,.57].map(x=>{
   const pos=[x,CY,0];slab(.42,.78,.07,FLOOR,.19,0,0x141418,pos);
   const c=canvas(128,256);return {q:c.getContext('2d'),m:plane(.35,.7,.193,c,pos)};
