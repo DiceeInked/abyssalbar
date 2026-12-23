@@ -12,7 +12,7 @@ p{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 24px);
 </head>
 <body>
 <p id="hint">Drag to turn it. Tap the screen side.</p>
-<div id="scene" style="position:fixed;inset:0;display:none;background:#17133a;color:#b9b3ee;align-items:center;justify-content:center;text-align:center;font:16px ui-monospace,Menlo,monospace;line-height:2">THE REALM<br>Game coming soon</div>
+<div id="scene" style="position:fixed;inset:0;display:none;background:#17133a;overflow:hidden"><canvas id="realm-dots" aria-label="The Realm motion-responsive particle field"></canvas></div>
 <canvas id="fx" style="position:fixed;left:0;top:0;width:100%;height:100%;display:none;pointer-events:none"></canvas>
 <script>
 'use strict';
@@ -293,6 +293,123 @@ function requestMotionAccess(){
   catch{return Promise.resolve(false)}
 }
 
+// ---- Realm motion-responsive particle field ----
+// Uses user acceleration (gravity excluded) when available. The fallback
+// removes the slowly changing gravity baseline rather than treating a
+// stationary phone's orientation as movement.
+const realmCanvas=document.getElementById('realm-dots');
+const realmCtx=realmCanvas.getContext('2d',{alpha:false});
+let realmMotionPermission=null,realmMotionHandler=null,realmGravityBaseline=null;
+let realmAcceleration={x:0,y:0,z:0},realmDots=[],realmFrame=0,realmLastFrame=0;
+let realmWidth=0,realmHeight=0,realmDpr=1;
+
+function resizeRealmDots(){
+  realmDpr=Math.min(window.devicePixelRatio||1,2);
+  realmWidth=window.innerWidth;realmHeight=window.innerHeight;
+  realmCanvas.width=Math.round(realmWidth*realmDpr);
+  realmCanvas.height=Math.round(realmHeight*realmDpr);
+  realmCanvas.style.width=realmWidth+'px';
+  realmCanvas.style.height=realmHeight+'px';
+  realmCtx.setTransform(realmDpr,0,0,realmDpr,0,0);
+  if(!realmDots.length)seedRealmDots();
+}
+function seedRealmDots(){
+  const count=Math.max(34,Math.min(76,Math.round((realmWidth*realmHeight)/15000)));
+  realmDots=[];
+  for(let i=0;i<count;i++){
+    const edge=i%4,along=Math.random();
+    let x,y;
+    if(edge===0){x=along*realmWidth;y=0}
+    else if(edge===1){x=realmWidth;y=along*realmHeight}
+    else if(edge===2){x=along*realmWidth;y=realmHeight}
+    else{x=0;y=along*realmHeight}
+    realmDots.push({x,y,r:1.65+Math.random()*.25});
+  }
+}
+function handleRealmMotion(event){
+  let a=event.acceleration;
+  if(a&&Number.isFinite(a.x)&&Number.isFinite(a.y)&&Number.isFinite(a.z)){
+    realmAcceleration={x:a.x,y:a.y,z:a.z};
+    return;
+  }
+  const g=event.accelerationIncludingGravity;
+  if(!g||!Number.isFinite(g.x)||!Number.isFinite(g.y)||!Number.isFinite(g.z))return;
+  if(!realmGravityBaseline){
+    realmGravityBaseline={x:g.x,y:g.y,z:g.z};
+    realmAcceleration={x:0,y:0,z:0};
+    return;
+  }
+  // Low-pass gravity estimate; the high-pass remainder approximates motion.
+  const alpha=.035;
+  const baseline=realmGravityBaseline;
+  const motion={x:g.x-baseline.x,y:g.y-baseline.y,z:g.z-baseline.z};
+  baseline.x+=motion.x*alpha;baseline.y+=motion.y*alpha;baseline.z+=motion.z*alpha;
+  realmAcceleration=motion;
+}
+function startRealmMotion(){
+  const permission=realmMotionPermission||requestMotionAccess();
+  Promise.resolve(permission).then(granted=>{
+    if(!granted||realmMotionHandler)return;
+    realmMotionHandler=handleRealmMotion;
+    window.addEventListener('devicemotion',realmMotionHandler,{passive:true});
+  });
+}
+function stopRealmMotion(){
+  if(realmMotionHandler){
+    window.removeEventListener('devicemotion',realmMotionHandler);
+    realmMotionHandler=null;
+  }
+  realmGravityBaseline=null;
+  realmAcceleration={x:0,y:0,z:0};
+}
+function drawRealmDots(now){
+  if(document.hidden){realmFrame=0;return}
+  const dt=realmLastFrame?Math.min(.05,(now-realmLastFrame)/1000):0;
+  realmLastFrame=now;
+  const ax=realmAcceleration.x,ay=realmAcceleration.y,az=realmAcceleration.z;
+  const planar=Math.hypot(ax,ay);
+  const strength=Math.min(1,Math.hypot(ax,ay,az)/9.81);
+  // No movement when stationary. Physical acceleration moves the field
+  // opposite the acceleration, with depth-axis movement flowing inward.
+  const speed=strength<.012?0:Math.min(190,Math.hypot(ax,ay,az)*17);
+  const dirX=planar>.08?-ax/planar:0;
+  const dirY=planar>.08?ay/planar:0;
+  realmCtx.fillStyle='#17133a';
+  realmCtx.fillRect(0,0,realmWidth,realmHeight);
+  for(const dot of realmDots){
+    const dx=realmWidth/2-dot.x,dy=realmHeight/2-dot.y;
+    const distance=Math.max(1,Math.hypot(dx,dy));
+    const inwardX=dx/distance,inwardY=dy/distance;
+    const depthFlow=Math.min(1,Math.abs(az)/Math.max(.1,Math.hypot(ax,ay,az)));
+    const vx=dirX*(1-depthFlow*.35)+inwardX*depthFlow*.35;
+    const vy=dirY*(1-depthFlow*.35)+inwardY*depthFlow*.35;
+    dot.x+=vx*speed*dt;
+    dot.y+=vy*speed*dt;
+    // Re-enter from the opposite edge after crossing the viewport. Dots
+    // retain the same radius and opacity through the center.
+    const margin=8;
+    if(dot.x<-margin)dot.x=realmWidth+margin;
+    else if(dot.x>realmWidth+margin)dot.x=-margin;
+    if(dot.y<-margin)dot.y=realmHeight+margin;
+    else if(dot.y>realmHeight+margin)dot.y=-margin;
+    realmCtx.beginPath();
+    realmCtx.arc(dot.x,dot.y,dot.r,0,Math.PI*2);
+    realmCtx.fillStyle='#514b83';
+    realmCtx.fill();
+  }
+  realmFrame=requestAnimationFrame(drawRealmDots);
+}
+function startRealmDots(){
+  resizeRealmDots();
+  seedRealmDots();
+  realmLastFrame=0;
+  if(realmFrame)cancelAnimationFrame(realmFrame);
+  realmFrame=requestAnimationFrame(drawRealmDots);
+}
+window.addEventListener('resize',resizeRealmDots,{passive:true});
+window.addEventListener('pagehide',stopRealmMotion);
+
+
 function stopCamera(){
   cameraRequestToken++;
   if(motionHandler){
@@ -414,7 +531,11 @@ cv.onpointerdown=e=>{
   if(wp<1&&dist(wheelPos,.15,56,56)<1){action='wheel';grabP=wp;return}
   let best=1;
   for(const b of buttons){if(b.bay&&open<1)continue;const d=dist(b.p,b.z,b.rx||31,b.ry||44);if(d<best){best=d;action=b}}
-  if(action&&action.p===redPos)go=performance.now();
+  if(action&&action.p===redPos){
+    go=performance.now();
+    // iOS requires motion permission to be requested directly from this tap.
+    realmMotionPermission=requestMotionAccess();
+  }
   if(action){action.held=true;action.until=performance.now()+130}
 };
 cv.onpointermove=e=>{
@@ -458,7 +579,12 @@ function glitch(ctx,src,k,now,colors){
 function transition(now){
   const t=(now-go)/1000,k=clamp((t-1.3)/1.7,0,1);
   if(calm?t>1:t>3.3){ // arrive
-    stopCamera();cv.style.display=fx.style.display='none';document.getElementById('scene').style.display='flex';return true;
+    stopCamera();
+    cv.style.display=fx.style.display='none';
+    document.getElementById('scene').style.display='block';
+    startRealmDots();
+    startRealmMotion();
+    return true;
   }
   if(calm||!k)return false;
   if(fx.width!==cv.width||fx.height!==cv.height){fx.width=cv.width;fx.height=cv.height}
