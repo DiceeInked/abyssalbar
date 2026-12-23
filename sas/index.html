@@ -311,6 +311,9 @@ function drawCRT(t) {
 
   if (cameraOn && cameraVideo.readyState >= 2) {
     drawCameraFrame();
+    // Always draw the live camera first. The glitch is an effect layered on top.
+    sg.globalAlpha = 1;
+    sg.drawImage(cameraFrame, 0, 0, W, H);
     const glitchStrength = lastShakeAt === null
       ? 1
       : Math.min(1, (performance.now() - lastShakeAt) / 60000);
