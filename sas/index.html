@@ -234,7 +234,7 @@ const cameraFrameCtx=cameraFrame.getContext('2d');
 const traceControl=document.getElementById('trace-control');
 const traceSpeedInput=document.getElementById('trace-speed');
 const traceValue=document.getElementById('trace-value');
-let cameraStream=null,cameraOn=false,cameraBusy=false;
+let cameraStream=null,cameraOn=false,cameraBusy=false,cameraRequestToken=0;
 let lastShakeAt=null,previousGravity=null,motionHandler=null;
 let traceSpeed=1,traceCursor=0,scopeFrameAt=0,scopePrimed=false;
 const scopeGray=new Uint8Array(TRACE_W*TRACE_H),scopeEdges=new Uint8Array(TRACE_W*TRACE_H);
@@ -382,6 +382,7 @@ function requestMotionAccess(){
 }
 
 function stopCamera(){
+  cameraRequestToken++;
   if(motionHandler){
     window.removeEventListener('devicemotion',motionHandler);
     motionHandler=null;
@@ -390,7 +391,7 @@ function stopCamera(){
     cameraStream.getTracks().forEach(track=>track.stop());
     cameraStream=null;
   }
-  cameraVideo.srcObject=null;
+  cameraVideo.pause();cameraVideo.srcObject=null;
   cameraOn=false;cameraBusy=false;lastShakeAt=null;previousGravity=null;scopeFrameAt=0;
   traceControl.style.display='none';
 }
@@ -398,6 +399,7 @@ function stopCamera(){
 async function startCamera(){
   if(cameraBusy||cameraOn)return;
   cameraBusy=true;
+  const requestToken=++cameraRequestToken;
   let requestedStream=null;
   try{
     const motionRequest=requestMotionAccess();
@@ -407,12 +409,20 @@ async function startCamera(){
     requestedStream=await navigator.mediaDevices.getUserMedia({
       video:{facingMode:{ideal:'environment'}},audio:false
     });
+    if(requestToken!==cameraRequestToken){
+      requestedStream.getTracks().forEach(track=>track.stop());
+      return;
+    }
     if(!requestedStream||requestedStream.getVideoTracks().length===0){
       throw new Error('No camera video track was provided.');
     }
     cameraStream=requestedStream;
     cameraVideo.srcObject=cameraStream;
     await cameraVideo.play();
+    if(requestToken!==cameraRequestToken){
+      requestedStream.getTracks().forEach(track=>track.stop());
+      return;
+    }
     traceCtx.clearRect(0,0,512,253);
     cameraFrameCtx.clearRect(0,0,512,253);
     traceCursor=0;scopeFrameAt=0;scopePrimed=false;lastShakeAt=null;previousGravity=null;
@@ -423,13 +433,14 @@ async function startCamera(){
       stopCamera();
       document.getElementById('hint').textContent='Camera disconnected.';
     },{once:true});
-    if(await motionRequest){
+    if(await motionRequest&&cameraOn&&requestToken===cameraRequestToken){
       motionHandler=handleDeviceMotion;
       window.addEventListener('devicemotion',motionHandler);
     }
   }catch(error){
     if(requestedStream)requestedStream.getTracks().forEach(track=>track.stop());
-    cameraStream=null;cameraVideo.srcObject=null;cameraOn=false;
+    if(requestToken!==cameraRequestToken)return;
+    cameraStream=null;cameraVideo.pause();cameraVideo.srcObject=null;cameraOn=false;
     traceControl.style.display='none';
     const message=error&&error.name==='NotAllowedError'
       ?'Camera permission was not granted.'
@@ -442,7 +453,7 @@ async function startCamera(){
             :'The camera could not be started.';
     document.getElementById('hint').textContent=message;
   }finally{
-    cameraBusy=false;
+    if(requestToken===cameraRequestToken)cameraBusy=false;
   }
 }
 
