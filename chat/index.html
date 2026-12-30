@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050508">
+<meta name="description" content="A shared, anonymous text chat.">
+<title>Open Chat | Abyssal Bar</title>
+<style>
+:root{color-scheme:dark;--bg:#050508;--panel:#0d0d13;--line:#292932;--text:#f5f5f7;--muted:#92929e;--teal:#00ffc8;--indigo:#8b5cf6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%;margin:0;background:var(--bg)}
+body{min-height:100svh;color:var(--text);font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+button,textarea{font:inherit}
+button:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+.shell{width:min(760px,100%);min-height:100svh;margin:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 18px;border-bottom:1px solid var(--line)}
+.back{color:var(--muted);text-decoration:none;font-size:12px}
+.brand{font-size:11px;font-weight:800;letter-spacing:.2em;color:var(--teal)}
+main{display:flex;flex:1;min-height:0;flex-direction:column;padding-top:24px}
+.heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:17px}
+h1{margin:0;font-size:clamp(26px,7vw,36px);font-weight:650;letter-spacing:-.05em}
+.subtitle{margin:5px 0 0;color:var(--muted);font-size:12px}
+.speech{display:flex;align-items:center;gap:9px;flex-shrink:0;min-height:42px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:#101018;color:var(--text);font-size:12px;font-weight:650;cursor:pointer}
+.speech[aria-pressed="true"]{border-color:var(--teal);color:var(--teal);background:#00ffc80d}
+.switch-dot{width:8px;height:8px;border-radius:50%;background:#666}
+.speech[aria-pressed="true"] .switch-dot{background:var(--teal);box-shadow:0 0 10px #00ffc8a0}
+.feed{flex:1;min-height:220px;max-height:58svh;overflow-y:auto;overscroll-behavior:contain;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);scrollbar-color:#333 transparent;scrollbar-width:thin}
+.empty{padding:30px 10px;color:#777784;text-align:center;font-size:13px}
+.message{width:fit-content;max-width:100%;margin:0 0 10px;padding:11px 14px;border:1px solid #292934;border-radius:14px;background:var(--panel);overflow-wrap:anywhere;white-space:pre-wrap}
+.message:last-child{margin-bottom:0}
+.message.mine{margin-left:auto;border-color:#24564c;background:#0b1916}
+.message.new{animation:arrive .22s ease-out}
+@keyframes arrive{from{opacity:.3;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.composer{padding-top:15px}
+textarea{display:block;width:100%;min-height:88px;max-height:180px;resize:vertical;padding:13px 14px;border:1px solid var(--line);border-radius:13px;background:#0d0d13;color:var(--text);font-size:16px;line-height:1.45}
+textarea::placeholder{color:#73737e}
+.composer-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+#counter{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+#send{min-width:104px;min-height:44px;padding:0 19px;border:1px solid var(--teal);border-radius:999px;background:var(--teal);color:#001a14;font-size:13px;font-weight:800;cursor:pointer}
+#send:disabled{opacity:.4;cursor:not-allowed}
+#status{min-height:22px;margin:10px 0 0;color:var(--muted);font-size:11px}
+.notice{margin:15px 0 0;padding:11px 12px;border:1px solid #393044;border-radius:10px;background:#100e17;color:#aaa4b7;font-size:11px;line-height:1.5}
+footer{padding-top:17px;color:#62626d;font-size:10px;text-align:center}
+@media(min-width:650px){.shell{padding-left:26px;padding-right:26px}.feed{max-height:62svh}.message{max-width:88%}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header>
+  <a class="back" href="../">← Abyssal Bar</a>
+  <div class="brand">ABYSSAL BAR</div>
+</header>
+<main>
+  <div class="heading">
+    <div><h1>Open Chat</h1><p class="subtitle">One shared room. Text only.</p></div>
+    <button class="speech" id="speechToggle" type="button" aria-pressed="false" aria-label="Read new messages aloud">
+      <span class="switch-dot" aria-hidden="true"></span><span id="speechLabel">Read aloud off</span>
+    </button>
+  </div>
+
+  <section class="feed" id="feed" aria-label="Shared messages" aria-live="polite" aria-relevant="additions text">
+    <div class="empty" id="empty">Loading messages…</div>
+  </section>
+
+  <form class="composer" id="composer">
+    <label for="messageInput" class="subtitle" style="display:block;margin:0 0 8px">Your message</label>
+    <textarea id="messageInput" maxlength="500" placeholder="Type something…" autocomplete="off" autocapitalize="sentences" required></textarea>
+    <div class="composer-bottom">
+      <span id="counter">0 / 500</span>
+      <button id="send" type="submit" disabled>Send</button>
+    </div>
+    <p id="status" role="status" aria-live="polite">Connecting to chat…</p>
+  </form>
+
+  <p class="notice">Messages are public and can be seen by anyone with this link. Don't share private information. Links, email addresses, and phone numbers are blocked. The room keeps the latest 100 messages.</p>
+</main>
+<footer>Messages have no names or profiles. Speech plays on this device only.</footer>
+</div>
+<script>
+(() => {
+  "use strict";
+  const API = "../api/messages";
+  const POLL_MS = 2000;
+  const MAX_LENGTH = 500;
+  const feed = document.getElementById("feed");
+  const empty = document.getElementById("empty");
+  const form = document.getElementById("composer");
+  const input = document.getElementById("messageInput");
+  const send = document.getElementById("send");
+  const counter = document.getElementById("counter");
+  const status = document.getElementById("status");
+  const speechToggle = document.getElementById("speechToggle");
+  const speechLabel = document.getElementById("speechLabel");
+
+  const knownIds = new Set();
+  let speechEnabled = false;
+  let polling = false;
+  let firstLoad = true;
+  let lastMessages = [];
+  let sending = false;
+
+  function setStatus(message) {
+    status.textContent = message;
+  }
+
+  function render(messages, newIds) {
+    const wasNearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 90;
+    feed.replaceChildren();
+    if (!messages.length) {
+      const note = document.createElement("div");
+      note.className = "empty";
+      note.textContent = "No messages yet. Send the first one.";
+      feed.append(note);
+      return;
+    }
+
+    for (const message of messages) {
+      const bubble = document.createElement("div");
+      bubble.className = "message" + (newIds && newIds.has(message.id) ? " new" : "");
+      bubble.textContent = message.text;
+      bubble.dataset.messageId = message.id;
+      feed.append(bubble);
+    }
+    if (wasNearBottom || newIds?.size) feed.scrollTop = feed.scrollHeight;
+  }
+
+  function speak(text) {
+    if (!speechEnabled || !("speechSynthesis" in window)) return;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    try {
+      const response = await fetch(API, { cache: "no-store", headers: { Accept: "application/json" } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load messages.");
+
+      const messages = Array.isArray(data.messages) ? data.messages : [];
+      const newlyArrived = [];
+      for (const message of messages) {
+        if (!message || typeof message.id !== "string" || typeof message.text !== "string") continue;
+        if (!knownIds.has(message.id)) {
+          knownIds.add(message.id);
+          if (!firstLoad) newlyArrived.push(message);
+        }
+      }
+
+      lastMessages = messages;
+      render(messages, new Set(newlyArrived.map((message) => message.id)));
+      if (speechEnabled) newlyArrived.forEach((message) => speak(message.text));
+      firstLoad = false;
+      setStatus("Connected · " + messages.length + " message" + (messages.length === 1 ? "" : "s"));
+    } catch (error) {
+      setStatus(error.message || "Chat connection unavailable.");
+    } finally {
+      polling = false;
+    }
+  }
+
+  input.addEventListener("input", () => {
+    counter.textContent = input.value.length + " / " + MAX_LENGTH;
+    send.disabled = !input.value.trim() || sending;
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text || sending) return;
+    sending = true;
+    send.disabled = true;
+    setStatus("Sending…");
+    try {
+      const response = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ text })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Message could not be sent.");
+      const message = data.message;
+      if (message && typeof message.id === "string") {
+        knownIds.add(message.id);
+        lastMessages = [...lastMessages, message].slice(-100);
+        render(lastMessages, new Set([message.id]));
+      }
+      input.value = "";
+      counter.textContent = "0 / " + MAX_LENGTH;
+      setStatus("Message sent.");
+      input.focus();
+    } catch (error) {
+      setStatus(error.message || "Message could not be sent.");
+    } finally {
+      sending = false;
+      send.disabled = !input.value.trim();
+    }
+  });
+
+  speechToggle.addEventListener("click", () => {
+    speechEnabled = !speechEnabled;
+    speechToggle.setAttribute("aria-pressed", String(speechEnabled));
+    speechLabel.textContent = speechEnabled ? "Read aloud on" : "Read aloud off";
+    if (!speechEnabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (speechEnabled && !("speechSynthesis" in window)) {
+      speechEnabled = false;
+      speechToggle.setAttribute("aria-pressed", "false");
+      speechLabel.textContent = "Speech unavailable";
+      setStatus("This browser does not support text-to-speech.");
+      return;
+    }
+    if (speechEnabled) setStatus("Read aloud is on. New messages will be spoken.");
+  });
+
+  poll();
+  window.setInterval(poll, POLL_MS);
+})();
+</script>
+</body>
+</html>
