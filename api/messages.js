@@ -36,7 +36,8 @@ module.exports = async function handler(req, res) {
 
   const projectUrl = process.env.SUPABASE_URL;
   const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!projectUrl || !publishableKey) {
+  const proxyToken = process.env.CHAT_PROXY_TOKEN;
+  if (!projectUrl || !publishableKey || !proxyToken) {
     return send(res, 503, { error: "The chat is temporarily unavailable." });
   }
 
@@ -49,7 +50,8 @@ module.exports = async function handler(req, res) {
   const headers = {
     apikey: publishableKey,
     Accept: "application/json",
-    "x-client-ip": clientIp
+    "x-client-ip": clientIp,
+    "x-chat-proxy-token": proxyToken
   };
 
   if (req.headers.origin) headers.Origin = req.headers.origin;
